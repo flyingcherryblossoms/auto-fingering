@@ -15,8 +15,6 @@ import {
 import { buildHeldReleaseOptions, solveFingering } from "../src/solver/solveFingering";
 import { localResolveFingering } from "../src/solver/localResolve";
 import { createLumikeyPrior, parseLumikeyWeightBinary } from "../src/prior/lumikeyTransformer";
-import { PianoMotion, scoreTracks } from "../src/physics/trajectory";
-import { STEP } from "../src/physics/piano";
 
 function fragment(chords: number[][], hand: Hand = "RH", dt = 0.125): OnsetSlice[] {
   const ticks = Math.round(dt * 960);
@@ -211,15 +209,10 @@ describe("ergonomic fingering and score contacts", () => {
       "<note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><notations><technical><fingering>2-1</fingering></technical></notations></note>"
     );
     expect(index.rh.windows.map((w) => w.finger)).toEqual([2, 1]);
-    const play = new PianoMotion(scoreTracks(index), "M");
     const change = index.rh.windows[1].onsetSec;
-    let minDepth = Infinity;
-    for (let i = -36; i <= 36; i++) {
-      const t = change + i * STEP;
-      const w = play.at(t);
-      minDepth = Math.min(minDepth, w.keys[39].depth);
-      expect(play.check(t, w).invalidHands.size).toBe(0);
-    }
-    expect(minDepth).toBeGreaterThan(6);
+    expect(index.rh.windows[0].fingerEndSec).toBeCloseTo(change, 6);
+    expect(index.rh.windows[0].ev.noteUid).toBe(index.rh.windows[1].ev.noteUid);
+    expect(computeDualHandPostureFrameAtTime(index, change).activeKeyHighlights.has(60)).toBe(true);
+    expect(computeDualHandPostureFrameAtTime(index, change + 0.25).activeKeyHighlights.has(60)).toBe(true);
   });
 });

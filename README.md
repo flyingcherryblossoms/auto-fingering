@@ -19,7 +19,7 @@
 
 - **指法推导与乐谱修复**。默认的乐句模型约 164 KiB，直接在浏览器里运行。它结合前后音符和已知指号估计每个音的指法，再按手型、持音和移动时间选择路径。手动锁定一个音时，附近的指法也会参考这个选择。
 - **基本功与逐步练习**。12 个大调 × 音阶或大三和弦琶音 × 一个或两个八度，共 48 份双手谱。可分手练、试听当前步、循环当前小节，练完后查看一次弹对的步数并重练易错小节。
-- **双手 88 键与风险可视化**：五线谱内联指法气泡、`Hand Position` 色带、`Transition Cue`（穿指/跨指/移把/大跨度）与画布左侧逐小节风险边栏；支持多行分页与横向卷轴切换、缩放及 `<` `>` 警告跳转；底部 88 键共用键盘以靛蓝/青绿区分左右手，并用连续骨骼 SVG 模拟双手 `Hand Posture`。
+- **双手 88 键与风险可视化**：五线谱内联指法气泡、`Hand Position` 色带、`Transition Cue`（穿指/跨指/移把/大跨度）与画布左侧逐小节风险边栏；支持多行分页与横向卷轴切换、缩放及 `<` `>` 警告跳转；底部 88 键共用键盘以靛蓝/青绿区分左右手，接入本地 Python MuJoCo 后端与 Three.js 正交半透明双色叠层连续模拟标准 `M` 手型 `Hand Posture`（后端离线时自动降级为目标键位、指号与下一步预告；选用 `S`/`L` 档时提示「手模按标准 M 手型模拟」）。
 - **智能组块拆合与检索锚点**：在独立 Web Worker（`chunking.worker`）中进行符号组块切分、重复族（`Passage Cluster`）识别与运动叠加分析；支持在小节线手动拆合（Split/Merge）及编辑 `Performance Cue` 检索锚点。
 - **交互式微调**：停止状态下点击任意音符即可设锚点，在 Web Worker 中局部重算受影响乐句；支持 `phrase` / `pinOnly` 两种锚点语义、撤销/重做，以及 `Before → After` 变更对照。
 - **自由练琴（Free Studio）**：
@@ -62,6 +62,22 @@ npm run build
 npm run preview
 ```
 
+### 本地 MuJoCo 物理模拟与离线高清视频导出（可选）
+
+前端默认无后端即可运行并自动降级为目标键位、指号与下一步预告。如需在 88 键键盘上方叠加连续三维双色手部模拟，可按以下方式启动本地 Python MuJoCo 服务（默认端口 `8766`，可与 `:8765` 指法推理服务并存；Vite 开发与预览服务器自动经同源 HTTPS `/api/physics` 代理请求，无需跨域或明文配置）：
+
+```bash
+python3.12 -m venv .venv-physics
+.venv-physics/bin/pip install -r services/hand_physics/requirements.txt
+.venv-physics/bin/uvicorn services.hand_physics.app.server:app --host 127.0.0.1 --port 8766
+```
+
+如需从 MuJoCo 模拟轨迹 JSON 导出 Blender 离线高清视频（需本机安装 Blender 与 FFmpeg，详情见 [Blender 资产说明](assets/hands/README.md)）：
+
+```bash
+.venv-physics/bin/python -m services.hand_physics.cli.export_video --trajectory trajectory.json --output hand_sim.mp4
+```
+
 ## 使用流程
 
 1. **选谱**。在首页或乐谱库打开「基本功练习」，先试 C 大调音阶、两个八度、仅右手。也可以上传 `.musicxml`、`.xml` 或 `.mxl`。
@@ -93,6 +109,8 @@ flowchart LR
 | 层 | 选型 |
 | --- | --- |
 | UI | React 19 + TypeScript（strict）+ Tailwind CSS 4 |
+| 3D 手部叠层 | Three.js 单一正交俯视双色半透明叠层（先离屏合成，约 46% 不透明度），读取标准化 `.glb` 资产 |
+| 物理后端（可选） | Python 3.12 + MuJoCo + OSQP + FastAPI（经同源 HTTPS `/api/physics` 代理，按需分窗流式仿真；离线时退回目标键提示） |
 | 构建 | Vite 8（Rolldown）+ Web Worker（`fingering.worker` / `chunking.worker`） |
 | 乐谱渲染 | [OpenSheetMusicDisplay](https://opensheetmusicdisplay.org/) + 零重排 SVG 渐隐 / EHS 遮罩 |
 | 状态与历史 | Zustand（`useStudioStore` / `useGuidedSessionStore`，含撤销/重做） |
@@ -121,9 +139,12 @@ src/
 ├── persistence/         # IndexedDB 持久化、草稿重映射、多设备 JSON 并集备份合并
 ├── store/               # Zustand 全局状态（Studio / Guided Session）、Undo/Redo、Diff
 ├── hooks/               # 持久化、乐谱生命周期、组块分析、科学练琴与外部教练控制 Hook
+├── handSim/             # 物理模拟 Key Contact 协议、分窗流式客户端、Three.js 俯视叠层与降级提供器
 ├── components/          # ScoreViewer / UnifiedPiano88 / GuidedSessionLaunchCard / PracticeSettingsModal ...
 ├── practice/            # 等待模式状态机、练习步进投影与练习统计
 └── musescore/           # MuseScore 4 SVG/MIDI 解析、对齐与 MusicXML 4.0 构建
+services/
+└── hand_physics/        # Python MuJoCo 物理后端、IK/运动规划、分窗缓存调度与 Blender 导出/渲染 CLI
 scripts/                 # 浏览器回归检查以及 fingering/ 训练与评测脚本
 tests/                   # Vitest 单元测试与 test-corpus 回归门禁
 docs/                    # ADR、设计方案、截图与部署说明
@@ -166,7 +187,7 @@ test-corpus/             # 01–05 回归样本（含真实曲目《武昌》）
 
 静态部署只需托管 `dist/`。指法模型随站点发布，首次使用时按需加载。若不希望分发内置权重，运行 `VITE_BUNDLE_PRIOR=0 npm run build`。纯静态站点不提供共享乐谱库，上传动作仍会尝试访问同源接口。
 
-- `.github/workflows/ci.yml`：在 Node 22/24 上运行类型检查、测试与生产构建。
+- `.github/workflows/ci.yml`：在 Node 22/24 上运行类型检查、Vitest 测试与生产构建（含 `VITE_BUNDLE_PRIOR=0` 瘦身构建校验），并并行运行 Python 3.12 + MuJoCo 无头物理验收套件（`pytest services/hand_physics/tests/ -v`）。
 - `.github/workflows/deploy-edgeone.yml`：打 `v*` tag 或手动触发，把 `dist/` 发布到 EdgeOne Pages；需配置 `EDGEONE_PAGES_API_TOKEN` secret（可选 `EDGEONE_PROJECT_NAME` 变量）。
 - EdgeOne Pages 部署步骤、匿名预览与项目认领说明见 [docs/deployment-edgeone.md](docs/deployment-edgeone.md)。
 
@@ -178,6 +199,8 @@ test-corpus/             # 01–05 回归样本（含真实曲目《武昌》）
 | [GLOSSARY.md](GLOSSARY.md) | 领域术语表（中英对照） |
 | [ADR-0001](docs/adr/0001-dual-hand-88key-timeline-studio.md) | 双手 88 键时间轴工作室架构决策 |
 | [ADR-0002](docs/adr/0002-interactive-practice-midi-waiting-loop.md) | 交互练琴（节拍器/MIDI/等待模式/A-B 循环）架构决策 |
+| [ADR-0006](docs/adr/0006-mujoco-backend-and-blender-hand-assets.md) | 本地 MuJoCo 物理后端与 Blender 单源 M 手型资产架构决策 |
+| [手部模拟与回归数据](docs/fingering/README.md) | MuJoCo 手部物理规划、Three.js 俯视叠层与实测回归数据 |
 | [指法与练习迭代](docs/practice-and-fingering.md) | 本地网络、数据出处、与旧版对比、复现实验 |
 | [历史方案](docs/chord-and-scale-fingering-plan.md) | 早期和弦与音阶指法方案 |
 | [docs/octave-span-and-score-repair-plan.md](docs/octave-span-and-score-repair-plan.md) | 八度跨度与乐谱修复建议方案 |

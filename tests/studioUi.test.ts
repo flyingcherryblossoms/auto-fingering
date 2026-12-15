@@ -638,20 +638,20 @@ describe("Slice 4: Top-Bottom Split Studio layout & warning/gutter interaction s
       { layoutMode: "page", zoom: 0.75 }
     );
 
-    // Piano SVG shows full palm by default (244), hides overhead by default, and supports toggling in settings
+    // Piano SVG shows target-only fallback by default and supports zoom & overhead toggles
     const pianoSvg = mountedContainer.querySelector('[data-testid="unified-piano-88"] svg') as SVGSVGElement;
     const hands = pianoSvg.querySelector('[data-layer="hand-posture-simulation"]')!;
     expect(hands.getAttribute("opacity")).toBe("0.46");
+    expect(hands.getAttribute("data-simulation-status")).toBe("unavailable");
     expect(hands.getAttribute("pointer-events")).toBe("none");
     expect(hands.querySelector('[data-layer="finger-labels"]')).toBeNull();
-    expect(pianoSvg.querySelector('[data-layer="finger-labels"]')).not.toBeNull();
-    const skin = mountedContainer.querySelector('[data-testid="piano-skin"]') as HTMLButtonElement;
+    expect(mountedContainer.querySelector('[data-layer="finger-labels"]')).not.toBeNull();
+    expect(mountedContainer.querySelector(".keyboard-toolbar")?.textContent).not.toContain("自然肤色");
     const zoom = mountedContainer.querySelector('[data-testid="piano-zoom"]') as HTMLButtonElement;
-    await act(async () => { skin.click(); zoom.click(); });
-    expect(skin.getAttribute("aria-pressed")).toBe("true");
+    await act(async () => { zoom.click(); });
     expect(zoom.getAttribute("aria-pressed")).toBe("true");
     expect(hands.getAttribute("opacity")).toBe("0.46");
-    await act(async () => { skin.click(); zoom.click(); });
+    await act(async () => { zoom.click(); });
     expect(pianoSvg.getAttribute("viewBox")).toBe("0 -16 1248 260");
     expect(mountedContainer.querySelector('[data-testid="top-status-warning-bar"]')).not.toBeNull();
     expect(mountedContainer.querySelector('[data-testid="overhead-lane-RH"]')).toBeNull();

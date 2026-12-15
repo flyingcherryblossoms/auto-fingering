@@ -1,64 +1,45 @@
-import { useLayoutEffect, useRef } from "react";
 import type { Hand, Finger } from "../domain/types";
-import type { PianoWorld, Rig } from "../physics/piano";
-import { PIANO_MM_TO_PX, PIANO_WHITE_KEY_W } from "../solver/handKinematics";
+import {
+  M_HAND_PAD_RADIUS_MM,
+  PIANO_MM_TO_PX,
+  PIANO_WHITE_KEY_W,
+  type HandSimFrame,
+  type HandSimHandState,
+} from "../handSim/protocol";
+import { isHandStateInvalid } from "../handSim/provider";
 import { midiToPitchLabel } from "../solver/keyboard";
-import { HandSurface, tile } from "./handSurface";
 import { midiToWhiteUnitX, type DualHandPostureFrame, type HandPosture } from "./handPostureModel";
 
 const colors = { LH: "#5145bf", RH: "#007765" };
 
 export function HandOverlay({
   posture,
-  rig,
+  simHand,
   dimmed,
-  skin,
-  zoom,
   visible,
 }: {
   posture: HandPosture;
-  rig: Rig;
+  simHand?: HandSimHandState;
   dimmed: boolean;
-  skin: boolean;
-  zoom: boolean;
   visible: boolean;
 }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const painter = useRef<HandSurface | null>(null);
-  useLayoutEffect(() => {
-    painter.current = null;
-  }, [zoom]);
-  useLayoutEffect(() => {
-    if (!visible || typeof CanvasRenderingContext2D === "undefined") return;
-    // Keep this pixel buffer in the SVG paint pass. WebKit can composite an accelerated
-    // foreignObject canvas without the keyboard's viewBox transform or group opacity.
-    const ctx = canvas.current?.getContext("2d", { willReadFrequently: true });
-    if (!ctx) return;
-    painter.current ??= new HandSurface(ctx, zoom ? 2 : 1);
-    painter.current.draw(rig, skin);
-  });
+  if (!simHand) return null;
   const { hand } = posture;
+  const overlayOpacity = !visible ? 0 : dimmed ? 0.28 : posture.isResting ? 0.48 : 1;
+
   return (
     <g
       data-testid={`hand-overlay-${hand}`}
+      data-simulation-source="protocol"
       data-crossing-style={posture.crossingStyle}
       data-resting={posture.isResting}
       data-dimmed={dimmed}
-      opacity={!visible ? 0 : dimmed ? 0.28 : posture.isResting ? 0.48 : 1}
+      opacity={overlayOpacity}
       transform={`scale(${PIANO_MM_TO_PX})`}
     >
-      <foreignObject
-        data-testid={`hand-silhouette-${hand}`}
-        x={rig.wrist.x + tile.left}
-        y={rig.wrist.y + tile.top}
-        width={tile.width}
-        height={tile.height}
-      >
-        <canvas ref={canvas} style={{ width: "100%", height: "100%", display: "block" }} />
-      </foreignObject>
-      {rig.fingers.map((digit) => {
-        const f = digit.finger,
-          fp = posture.fingers[f];
+      {simHand.tipPositionsMm.map((tip, idx) => {
+        const f = (idx + 1) as Finger;
+        const fp = posture.fingers[f];
         return (
           <g
             key={f}
@@ -66,22 +47,10 @@ export function HandOverlay({
             data-layer-offset={fp.layerOffset}
             data-press-depth={fp.pressDepth.toFixed(2)}
             data-held={fp.isHeld}
-          >
-            {/* Metadata only. The canvas handles depth and occlusion for the skin. */}
-            {digit.jointKinds.map((name, i) => {
-              const p = digit.points[i];
-              return (
-                <g
-                  key={name}
-                  data-joint-kind={name}
-                  data-x={p.x.toFixed(2)}
-                  data-y={p.y.toFixed(2)}
-                  data-height={p.z.toFixed(2)}
-                  data-flexion={digit.joints[i + 1].q.toFixed(3)}
-                />
-              );
-            })}
-          </g>
+            data-tip-x={tip[0].toFixed(2)}
+            data-tip-y={tip[1].toFixed(2)}
+            data-tip-z={tip[2].toFixed(2)}
+          />
         );
       })}
     </g>
@@ -102,25 +71,35 @@ interface Badge {
 
 export function contactBadges(
   frame: DualHandPostureFrame,
-  world?: PianoWorld,
+  simFrame?: HandSimFrame | null,
   invalid?: ReadonlySet<Hand>
 ): Badge[] {
   const placed: Badge[] = [];
+
   for (const posture of [frame.lh, frame.rh]) {
+    const simHand = simFrame?.hands[posture.hand];
+    const handInvalid = Boolean(
+      invalid?.has(posture.hand) || (simHand && isHandStateInvalid(simHand))
+    );
     for (const fp of posture.contacts ?? []) {
       const { finger, targetMidi: midi } = fp;
       const x = midiToWhiteUnitX(midi) * PIANO_WHITE_KEY_W;
-      const digit = !invalid?.has(posture.hand) && world?.hands[posture.hand].fingers[finger - 1];
-      const projected = digit && Math.abs(digit.tip.x * PIANO_MM_TO_PX - x) < 7;
-      const anchorY = projected ? digit.tip.y * PIANO_MM_TO_PX : fp.isBlack ? 103 : 139;
-      // A vertical pad can hide the entire last joint behind a number.
-      // Place the badge just beyond both, on the same key.
-      const start = projected
-        ? Math.max(
+      let anchorY = fp.isBlack ? 103 : 139;
+      let start = anchorY;
+
+      if (!handInvalid && simHand) {
+        const tip = simHand.tipPositionsMm[finger - 1];
+        if (tip && Math.abs(tip[0] * PIANO_MM_TO_PX - x) < 7) {
+          anchorY = tip[1] * PIANO_MM_TO_PX;
+          const distalY = simHand.distalJointPositionsMm?.[finger - 1]?.[1] ?? tip[1];
+          const padMm = M_HAND_PAD_RADIUS_MM[finger];
+          start = Math.max(
             fp.isBlack ? 55 : 125,
-            Math.min(anchorY, digit.points[2].y * PIANO_MM_TO_PX) - digit.pad * PIANO_MM_TO_PX - 11
-          )
-        : anchorY;
+            Math.min(anchorY, distalY * PIANO_MM_TO_PX) - padMm * PIANO_MM_TO_PX - 11
+          );
+        }
+      }
+
       let y = start;
       for (let i = 0; i < 50; i++) {
         const test = start + (i % 2 === 0 ? 1 : -1) * Math.ceil(i / 2) * 4;
@@ -139,7 +118,7 @@ export function contactBadges(
         anchorY,
         held: fp.isHeld,
         repaired: !!fp.isRepairedAnchor,
-        targetOnly: !!invalid?.has(posture.hand),
+        targetOnly: handInvalid,
       });
     }
   }

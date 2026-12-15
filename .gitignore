@@ -9,4 +9,6 @@ coverage/
 uploaded-scores/
 .certs/
 __pycache__/
+.venv-physics/
+*.blend1
 models/local-service/

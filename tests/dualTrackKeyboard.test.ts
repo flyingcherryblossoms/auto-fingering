@@ -10,6 +10,29 @@ import type { WorkerRequest, WorkerResponse } from "../src/workers/protocol";
 import App from "../src/App";
 import { projectDualTrackState } from "../src/components/dualTrackModel";
 import { UnifiedPiano88 } from "../src/components/UnifiedPiano88";
+import { M_HAND_JOINT_NAMES, type HandSimHandState } from "../src/handSim/protocol";
+import type { HandSimulationProvider } from "../src/handSim/provider";
+
+function makeMockSimProvider(): HandSimulationProvider {
+  const hand = (xMm: number): HandSimHandState => ({
+    jointAngles: Array.from({ length: M_HAND_JOINT_NAMES.length }, (_, i) => (i === 0 ? xMm : 0)),
+    tipPositionsMm: [[xMm, 140, 0], [xMm + 20, 125, 0], [xMm + 40, 115, 0], [xMm + 60, 123, 0], [xMm + 80, 138, 0]],
+    wristMm: [xMm + 35, 210, 42],
+    hidden: false,
+    timingDeviation: false,
+    unorderedArpeggio: false,
+    reasons: [],
+    maxOverlapMm: 0,
+  });
+  return {
+    status: "ready",
+    getFrameAt: (timeSec) => ({
+      timeSec,
+      hands: { LH: hand(400), RH: hand(620) },
+      keyDepthsMm: Array.from({ length: 88 }, () => 0),
+    }),
+  };
+}
 
 const { DOMParser } = new JSDOM("").window;
 
@@ -228,6 +251,7 @@ describe("UnifiedPiano88 component", () => {
         scoreDoc,
         solveResult,
         selectedSliceId: f4Slice.sliceId,
+        simulationProvider: makeMockSimProvider(),
       })
     );
 
@@ -309,6 +333,7 @@ describe("UnifiedPiano88 component", () => {
           selectedSliceId: sliceId,
           onSelectSlice: setSliceId,
           onAuditionMidi: (m) => auditioned.push(m),
+          simulationProvider: makeMockSimProvider(),
         });
       }
 
@@ -408,6 +433,7 @@ describe("App UnifiedPiano88 bottom-dock integration", () => {
         root.render(
           createElement(App, {
             solverClientFactory: () => createSolverClient(inProcessWorkerFactory),
+            simulationProvider: makeMockSimProvider(),
           })
         );
       });

@@ -43,6 +43,8 @@ import { PracticeBackupPanel, ScoreOpenChoice } from "./components/PracticeBacku
 import type { MeasureGeometry } from "./components/MarginRiskGutter";
 import { NoteAnchorPopover, type PopoverAnchorRect } from "./components/NoteAnchorPopover";
 import { UnifiedPiano88 } from "./components/UnifiedPiano88";
+import type { HandSimulationProvider } from "./handSim/provider";
+import { useHandSimulationProvider } from "./handSim/useHandSimulationProvider";
 import { SimulatedMidiDebugBar } from "./components/SimulatedMidiDebugBar";
 import {
   ScoreViewer,
@@ -80,6 +82,7 @@ export interface AppProps {
   practiceStorage?: PracticeStoragePort | null;
   clockDeps?: AppClockDeps;
   coachFetch?: typeof fetch;
+  simulationProvider?: HandSimulationProvider | null;
 }
 
 export default function App({
@@ -91,6 +94,7 @@ export default function App({
   practiceStorage,
   clockDeps,
   coachFetch,
+  simulationProvider: simulationProviderProp,
 }: AppProps) {
   const nowMs = useCallback(() => clockDeps?.nowMs?.() ?? Date.now(), [clockDeps]);
 
@@ -561,6 +565,24 @@ export default function App({
 
   const canUndo = history.past.length > 0;
   const canRedo = history.future.length > 0;
+
+  const activeSimulationFocusSec = useMemo(() => {
+    if (playback.playbackFrame) return playback.playbackFrame.scoreSec;
+    if (activePracticeStep && !activePracticeStep.isGrace) return activePracticeStep.onsetSec;
+    if (selectedSliceId) {
+      const selected = scoreCtrl.onsetSlices.find((s) => s.sliceId === selectedSliceId);
+      if (selected) return selected.onsetSec;
+    }
+    return scoreCtrl.onsetSlices[0]?.onsetSec;
+  }, [playback.playbackFrame, activePracticeStep, selectedSliceId, scoreCtrl.onsetSlices]);
+
+  const activeSimulationProvider = useHandSimulationProvider(
+    simulationProviderProp,
+    scoreDoc,
+    solveResult,
+    handSpanProfile,
+    activeSimulationFocusSec
+  );
 
   const practiceGuide = showStepGuide && solveResult && (
     <PracticeStepGuide
@@ -1097,6 +1119,7 @@ export default function App({
             }
             commandKeyBadges={guided.commandKeyBadges}
             bridgeHandPreview={guided.bridgeHandPreview}
+            simulationProvider={activeSimulationProvider}
             onVirtualNoteOn={(midi, velocity = 96) =>
               playback.handleMidiInputEvent(createLocalMidiNoteEvent("virtual", midi, velocity))
             }

@@ -5,6 +5,7 @@ import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { scoreLibraryPlugin } from "./server/scoreLibrary.ts";
+import { physicsProxyPlugin } from "./server/physicsProxy.ts";
 
 function ensureHttpsCert() {
   const certDir = path.resolve(import.meta.dirname, ".certs");
@@ -72,7 +73,13 @@ export default defineConfig(({ mode }) => {
     },
   };
   return {
-    plugins: [react(), tailwindcss(), scoreLibraryPlugin(), !includeModels && publicAssetsWithoutModels()],
+    plugins: [
+      react(),
+      tailwindcss(),
+      scoreLibraryPlugin(),
+      physicsProxyPlugin(),
+      !includeModels && publicAssetsWithoutModels(),
+    ],
     build: { copyPublicDir: includeModels },
     // host: true => listen on 0.0.0.0 so other LAN devices can open the page
     server: { host: true, port: 5173, https: httpsConfig, proxy: apiProxy },

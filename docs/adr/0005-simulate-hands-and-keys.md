@@ -1,8 +1,11 @@
 ---
-status: accepted
+status: superseded
+superseded_by: 0006-mujoco-backend-and-blender-hand-assets.md
 ---
 
 # Simulate both hands and the keys together
+
+> Superseded by [ADR 0006](0006-mujoco-backend-and-blender-hand-assets.md).
 
 An overhead drawing can place a fingertip on the right key even when the finger would pass through a raised black key or require a joint to bend beyond its limit. The production preview will simulate both articulated hands and the 88 moving keys in one three-dimensional physical world. We retain the translucent overhead view from [ADR 0001](0001-dual-hand-88key-timeline-studio.md) so the player can see the keys through either hand.
 

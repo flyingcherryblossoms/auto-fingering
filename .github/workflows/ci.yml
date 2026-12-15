@@ -39,6 +39,17 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: Verify slim build keeps 3D hand assets without bundled prior models
+        if: matrix.node == 24
+        env:
+          VITE_BUNDLE_PRIOR: "0"
+        run: |
+          npm run build
+          test -f dist/assets/hands/hand-left.glb
+          test -f dist/assets/hands/hand-right.glb
+          test -f dist/assets/hands/hand-manifest.json
+          test ! -d dist/models
+
       - name: Upload coverage
         if: matrix.node == 24
         uses: actions/upload-artifact@v7
@@ -46,3 +57,37 @@ jobs:
           name: coverage
           path: coverage/
           retention-days: 7
+
+  physics-verify:
+    name: physics-verify (Python 3.12 + MuJoCo)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Node (for Vite proxy E2E and corpus contact export)
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Install Node dependencies and build Vite bundle
+        run: |
+          npm ci
+          npm run build
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: services/hand_physics/requirements.txt
+
+      - name: Install hand physics Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r services/hand_physics/requirements.txt
+
+      - name: Run headless MuJoCo acceptance suite
+        run: pytest services/hand_physics/tests/ -v

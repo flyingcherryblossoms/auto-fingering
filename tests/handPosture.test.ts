@@ -39,6 +39,29 @@ import { computeHandSkeleton } from "../src/components/handSkeleton";
 import { UnifiedPiano88 } from "../src/components/UnifiedPiano88";
 import { createPlaybackEngine, type PlaybackFrame } from "../src/audio/playbackEngine";
 import { ScoreViewer, type ScoreRendererHandle } from "../src/components/ScoreViewer";
+import { M_HAND_JOINT_NAMES, type HandSimHandState } from "../src/handSim/protocol";
+import type { HandSimulationProvider } from "../src/handSim/provider";
+
+function makeMockSimProvider(wristZ: { LH?: number; RH?: number } = {}): HandSimulationProvider {
+  const hand = (xMm: number, zMm: number): HandSimHandState => ({
+    jointAngles: Array.from({ length: M_HAND_JOINT_NAMES.length }, (_, i) => (i === 0 ? xMm : 0)),
+    tipPositionsMm: [[xMm, 140, 0], [xMm + 20, 125, 0], [xMm + 40, 115, 0], [xMm + 60, 123, 0], [xMm + 80, 138, 0]],
+    wristMm: [xMm + 35, 210, zMm],
+    hidden: false,
+    timingDeviation: false,
+    unorderedArpeggio: false,
+    reasons: [],
+    maxOverlapMm: 0,
+  });
+  return {
+    status: "ready",
+    getFrameAt: (timeSec) => ({
+      timeSec,
+      hands: { LH: hand(400, wristZ.LH ?? 42), RH: hand(620, wristZ.RH ?? 42) },
+      keyDepthsMm: Array.from({ length: 88 }, () => 0),
+    }),
+  };
+}
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -299,21 +322,37 @@ describe("handPostureModel continuous 88-key kinematics", () => {
       getFixedFingerLengthPx(3, "M") + 2
     );
 
-    // Mounted SVG renders articulated joints inside hand overlays
-    const svgHtml = renderToStaticMarkup(
+    // Without backend simulationProvider, defaults cleanly to target-only offline fallback
+    const offlineHtml = renderToStaticMarkup(
       createElement(UnifiedPiano88, {
         scoreDoc,
         solveResult,
         selectedSliceId: scoreDoc.onsetSlices[0].sliceId,
       })
     );
+    const offlineDom = new JSDOM(offlineHtml);
+    expect(
+      offlineDom.window.document
+        .querySelector('[data-layer="hand-posture-simulation"]')
+        ?.getAttribute("data-simulation-status")
+    ).toBe("unavailable");
+    expect(offlineDom.window.document.querySelector(".keyboard-toolbar")?.textContent).not.toContain(
+      "自然肤色"
+    );
+
+    // Mounted SVG with protocol HandSimulationProvider renders 5 finger tips per hand
+    const svgHtml = renderToStaticMarkup(
+      createElement(UnifiedPiano88, {
+        scoreDoc,
+        solveResult,
+        selectedSliceId: scoreDoc.onsetSlices[0].sliceId,
+        simulationProvider: makeMockSimProvider(),
+      })
+    );
     const dom = new JSDOM(svgHtml);
     const rhOverlay = dom.window.document.querySelector('[data-testid="hand-overlay-RH"]')!;
-    expect(rhOverlay.querySelectorAll('[data-joint-kind="mcp"]')).toHaveLength(5);
-    expect(rhOverlay.querySelectorAll('[data-joint-kind="pip"]')).toHaveLength(4);
-    expect(rhOverlay.querySelectorAll('[data-joint-kind="dip"]')).toHaveLength(4);
-    expect(rhOverlay.querySelectorAll('[data-joint-kind="ip"]')).toHaveLength(1);
-    expect(rhOverlay.querySelectorAll('[data-joint-kind="cmc"]')).toHaveLength(1);
+    expect(rhOverlay.getAttribute("data-simulation-source")).toBe("protocol");
+    expect(rhOverlay.querySelectorAll('[data-testid^="hand-RH-finger-"]')).toHaveLength(5);
   });
 
   it("prevents idle finger crossing with held/struck fingers and keeps black-key fingertips on black keys", () => {
@@ -594,17 +633,14 @@ describe("handPostureModel continuous 88-key kinematics", () => {
         solveResult,
         selectedSliceId: scoreDoc.onsetSlices[0].sliceId,
         showFullPalm: true,
+        simulationProvider: makeMockSimProvider(),
       })
     );
     const dom = new JSDOM(svgHtml);
     for (const hand of ["RH", "LH"] as const) {
       const overlay = dom.window.document.querySelector(`[data-testid="hand-overlay-${hand}"]`)!;
-      expect(overlay.querySelector(`[data-testid="hand-silhouette-${hand}"]`)).not.toBeNull();
-      expect(overlay.querySelectorAll('[data-joint-kind="mcp"]')).toHaveLength(5);
-      expect(overlay.querySelectorAll('[data-joint-kind="pip"]')).toHaveLength(4);
-      expect(overlay.querySelectorAll('[data-joint-kind="dip"]')).toHaveLength(4);
-      expect(overlay.querySelectorAll('[data-joint-kind="ip"]')).toHaveLength(1);
-      expect(overlay.querySelectorAll('[data-joint-kind="cmc"]')).toHaveLength(1);
+      expect(overlay.getAttribute("data-simulation-source")).toBe("protocol");
+      expect(overlay.querySelectorAll(`[data-testid^="hand-${hand}-finger-"]`)).toHaveLength(5);
     }
   });
 
@@ -1489,6 +1525,7 @@ describe("handPostureModel continuous 88-key kinematics", () => {
           scoreSec: 0.75,
           totalDurationSec: 2,
         },
+        simulationProvider: makeMockSimProvider({ LH: 65, RH: 42 }),
       })
     );
     const dom = new JSDOM(html).window.document;

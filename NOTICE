@@ -79,6 +79,22 @@ Third-Party Notices (optional Lumikey model)
 
 ---
 
+3D Hand and Piano Assets (assets/hands/m-hand.blend, public/assets/hands/)
+
+All 3D hand meshes, armatures, skinning weights, and 88-key piano models in
+`assets/hands/m-hand.blend`, `public/assets/hands/hand-left.glb`,
+`public/assets/hands/hand-right.glb`, `public/assets/hands/hand-manifest.json`,
+and `services/hand_physics/assets/piano_hands_m.xml` are original works authored
+procedurally from scratch in Python and Blender (`bpy`/`bmesh`) specifically for
+this project, licensed under Apache-2.0.
+
+Zero external third-party human hand scans, datasets, or non-commercial research
+models (including MANO, SMPL, or SMPL-X) are used, bundled, or derived from.
+See `assets/hands/README.md` and `services/hand_physics/blender_tools/` for
+full source generation and reproduction instructions.
+
+---
+
 Local high-accuracy ensemble service (models/local-service, HuggingFace strike333/auto-fingering-v2)
 
 The optional V2.9 local inference service downloads model weights separately on demand

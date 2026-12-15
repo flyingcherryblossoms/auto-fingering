@@ -1,0 +1,774 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mujoco model="piano_hands_m">
+  <compiler angle="radian" coordinate="local" inertiafromgeom="auto" />
+  <option timestep="0.002" gravity="0 0 -9.81" integrator="implicitfast" cone="pyramidal" noslip_iterations="3" impratio="1.0" />
+  <default>
+    <default class="piano_key">
+      <geom type="box" condim="4" friction="0.45 0.01 0.002" solref="0.012 1.15" solimp="0.90 0.96 0.001 0.5 2" contype="4" conaffinity="0" margin="0.0" />
+      <joint type="hinge" axis="1 0 0" limited="true" armature="0.0002" solreflimit="0.002 1.0" solimplimit="0.995 0.999 0.0001" />
+    </default>
+    <default class="hand_phalanx">
+      <geom type="capsule" condim="4" friction="0.65 0.015 0.003" solref="0.010 1.15" solimp="0.90 0.96 0.001 0.5 2" />
+      <joint solreflimit="0.002 1.0" solimplimit="0.995 0.999 0.0001" />
+    </default>
+    <default class="hand_palm">
+      <geom type="capsule" condim="3" friction="0.50 0.01 0.002" solref="0.012 1.15" solimp="0.90 0.96 0.001 0.5 2" />
+      <joint solreflimit="0.002 1.0" solimplimit="0.995 0.999 0.0001" />
+    </default>
+  </default>
+  <asset>
+    <material name="mat_white_key" rgba="0.95 0.96 0.96 1" />
+    <material name="mat_black_key" rgba="0.10 0.13 0.14 1" />
+    <material name="mat_fallboard" rgba="0.13 0.20 0.20 1" />
+    <material name="mat_lh" rgba="0.318 0.271 0.749 0.85" />
+    <material name="mat_rh" rgba="0.000 0.467 0.396 0.85" />
+  </asset>
+  <worldbody>
+    <geom name="fallboard" type="box" pos="0.611 0.020208333 0.051" size="0.623 0.039791667 0.035" contype="8" conaffinity="0" material="mat_fallboard" />
+    <geom name="keybed" type="box" pos="0.611 -0.0675 -0.0335" size="0.623 0.0975 0.0085" contype="8" conaffinity="0" material="mat_fallboard" />
+    <body name="key_21" pos="0.01175 0.016375 0" gravcomp="1">
+      <joint name="key_21_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_21_front_geom" class="piano_key" pos="8.6736174e-19 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_21_rear_geom" class="piano_key" pos="-0.002463 -0.0672375 -0.006" size="0.008837 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_21_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="key_22" pos="0.025474 0.0175 0.012" gravcomp="1">
+      <joint name="key_22_hinge" class="piano_key" range="0 0.059293997" stiffness="1.15" damping="0.042" springref="-0.015" />
+      <geom name="key_22_geom" class="piano_key" pos="0 -0.0675 -0.006" size="0.0069 0.0675 0.006" mass="0.036" material="mat_black_key" />
+      <site name="key_22_front" pos="0 -0.135 0" size="0.002" />
+    </body>
+    <body name="key_23" pos="0.03525 0.016375 0" gravcomp="1">
+      <joint name="key_23_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_23_front_geom" class="piano_key" pos="0 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_23_rear_geom" class="piano_key" pos="0.004437 -0.0672375 -0.006" size="0.006863 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_23_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="key_24" pos="0.05875 0.016375 0" gravcomp="1">
+      <joint name="key_24_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_24_front_geom" class="piano_key" pos="3.469447e-18 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_24_rear_geom" class="piano_key" pos="-0.004296 -0.0672375 -0.006" size="0.007004 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_24_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="key_25" pos="0.068808 0.0175 0.012" gravcomp="1">
+      <joint name="key_25_hinge" class="piano_key" range="0 0.059293997" stiffness="1.15" damping="0.042" springref="-0.015" />
+      <geom name="key_25_geom" class="piano_key" pos="0 -0.0675 -0.006" size="0.0069 0.0675 0.006" mass="0.036" material="mat_black_key" />
+      <site name="key_25_front" pos="0 -0.135 0" size="0.002" />
+    </body>
+    <body name="key_26" pos="0.08225 0.016375 0" gravcomp="1">
+      <joint name="key_26_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_26_front_geom" class="piano_key" pos="0 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_26_rear_geom" class="piano_key" pos="-1.3877788e-17 -0.0672375 -0.006" size="0.006092 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_26_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="key_27" pos="0.095692 0.0175 0.012" gravcomp="1">
+      <joint name="key_27_hinge" class="piano_key" range="0 0.059293997" stiffness="1.15" damping="0.042" springref="-0.015" />
+      <geom name="key_27_geom" class="piano_key" pos="0 -0.0675 -0.006" size="0.0069 0.0675 0.006" mass="0.036" material="mat_black_key" />
+      <site name="key_27_front" pos="0 -0.135 0" size="0.002" />
+    </body>
+    <body name="key_28" pos="0.10575 0.016375 0" gravcomp="1">
+      <joint name="key_28_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_28_front_geom" class="piano_key" pos="0 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_28_rear_geom" class="piano_key" pos="0.004296 -0.0672375 -0.006" size="0.007004 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_28_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="key_29" pos="0.12925 0.016375 0" gravcomp="1">
+      <joint name="key_29_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_29_front_geom" class="piano_key" pos="0 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_29_rear_geom" class="piano_key" pos="-0.004437 -0.0672375 -0.006" size="0.006863 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_29_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="key_30" pos="0.139026 0.0175 0.012" gravcomp="1">
+      <joint name="key_30_hinge" class="piano_key" range="0 0.059293997" stiffness="1.15" damping="0.042" springref="-0.015" />
+      <geom name="key_30_geom" class="piano_key" pos="0 -0.0675 -0.006" size="0.0069 0.0675 0.006" mass="0.036" material="mat_black_key" />
+      <site name="key_30_front" pos="0 -0.135 0" size="0.002" />
+    </body>
+    <body name="key_31" pos="0.15275 0.016375 0" gravcomp="1">
+      <joint name="key_31_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_31_front_geom" class="piano_key" pos="0 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_31_rear_geom" class="piano_key" pos="-0.000987 -0.0672375 -0.006" size="0.005387 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_31_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="key_32" pos="0.1645 0.0175 0.012" gravcomp="1">
+      <joint name="key_32_hinge" class="piano_key" range="0 0.059293997" stiffness="1.15" damping="0.042" springref="-0.015" />
+      <geom name="key_32_geom" class="piano_key" pos="0 -0.0675 -0.006" size="0.0069 0.0675 0.006" mass="0.036" material="mat_black_key" />
+      <site name="key_32_front" pos="0 -0.135 0" size="0.002" />
+    </body>
+    <body name="key_33" pos="0.17625 0.016375 0" gravcomp="1">
+      <joint name="key_33_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_33_front_geom" class="piano_key" pos="0 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_33_rear_geom" class="piano_key" pos="0.000987 -0.0672375 -0.006" size="0.005387 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_33_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="key_34" pos="0.189974 0.0175 0.012" gravcomp="1">
+      <joint name="key_34_hinge" class="piano_key" range="0 0.059293997" stiffness="1.15" damping="0.042" springref="-0.015" />
+      <geom name="key_34_geom" class="piano_key" pos="0 -0.0675 -0.006" size="0.0069 0.0675 0.006" mass="0.036" material="mat_black_key" />
+      <site name="key_34_front" pos="0 -0.135 0" size="0.002" />
+    </body>
+    <body name="key_35" pos="0.19975 0.016375 0" gravcomp="1">
+      <joint name="key_35_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_35_front_geom" class="piano_key" pos="0 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_35_rear_geom" class="piano_key" pos="0.004437 -0.0672375 -0.006" size="0.006863 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_35_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="key_36" pos="0.22325 0.016375 0" gravcomp="1">
+      <joint name="key_36_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_36_front_geom" class="piano_key" pos="0 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_36_rear_geom" class="piano_key" pos="-0.004296 -0.0672375 -0.006" size="0.007004 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_36_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="key_37" pos="0.233308 0.0175 0.012" gravcomp="1">
+      <joint name="key_37_hinge" class="piano_key" range="0 0.059293997" stiffness="1.15" damping="0.042" springref="-0.015" />
+      <geom name="key_37_geom" class="piano_key" pos="0 -0.0675 -0.006" size="0.0069 0.0675 0.006" mass="0.036" material="mat_black_key" />
+      <site name="key_37_front" pos="0 -0.135 0" size="0.002" />
+    </body>
+    <body name="key_38" pos="0.24675 0.016375 0" gravcomp="1">
+      <joint name="key_38_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_38_front_geom" class="piano_key" pos="0 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_38_rear_geom" class="piano_key" pos="-1.3877788e-17 -0.0672375 -0.006" size="0.006092 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_38_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="key_39" pos="0.260192 0.0175 0.012" gravcomp="1">
+      <joint name="key_39_hinge" class="piano_key" range="0 0.059293997" stiffness="1.15" damping="0.042" springref="-0.015" />
+      <geom name="key_39_geom" class="piano_key" pos="0 -0.0675 -0.006" size="0.0069 0.0675 0.006" mass="0.036" material="mat_black_key" />
+      <site name="key_39_front" pos="0 -0.135 0" size="0.002" />
+    </body>
+    <body name="key_40" pos="0.27025 0.016375 0" gravcomp="1">
+      <joint name="key_40_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_40_front_geom" class="piano_key" pos="0 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_40_rear_geom" class="piano_key" pos="0.004296 -0.0672375 -0.006" size="0.007004 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_40_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="key_41" pos="0.29375 0.016375 0" gravcomp="1">
+      <joint name="key_41_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_41_front_geom" class="piano_key" pos="0 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_41_rear_geom" class="piano_key" pos="-0.004437 -0.0672375 -0.006" size="0.006863 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_41_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="key_42" pos="0.303526 0.0175 0.012" gravcomp="1">
+      <joint name="key_42_hinge" class="piano_key" range="0 0.059293997" stiffness="1.15" damping="0.042" springref="-0.015" />
+      <geom name="key_42_geom" class="piano_key" pos="0 -0.0675 -0.006" size="0.0069 0.0675 0.006" mass="0.036" material="mat_black_key" />
+      <site name="key_42_front" pos="0 -0.135 0" size="0.002" />
+    </body>
+    <body name="key_43" pos="0.31725 0.016375 0" gravcomp="1">
+      <joint name="key_43_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_43_front_geom" class="piano_key" pos="0 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_43_rear_geom" class="piano_key" pos="-0.000987 -0.0672375 -0.006" size="0.005387 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_43_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="key_44" pos="0.329 0.0175 0.012" gravcomp="1">
+      <joint name="key_44_hinge" class="piano_key" range="0 0.059293997" stiffness="1.15" damping="0.042" springref="-0.015" />
+      <geom name="key_44_geom" class="piano_key" pos="0 -0.0675 -0.006" size="0.0069 0.0675 0.006" mass="0.036" material="mat_black_key" />
+      <site name="key_44_front" pos="0 -0.135 0" size="0.002" />
+    </body>
+    <body name="key_45" pos="0.34075 0.016375 0" gravcomp="1">
+      <joint name="key_45_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_45_front_geom" class="piano_key" pos="0 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_45_rear_geom" class="piano_key" pos="0.000987 -0.0672375 -0.006" size="0.005387 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_45_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="key_46" pos="0.354474 0.0175 0.012" gravcomp="1">
+      <joint name="key_46_hinge" class="piano_key" range="0 0.059293997" stiffness="1.15" damping="0.042" springref="-0.015" />
+      <geom name="key_46_geom" class="piano_key" pos="0 -0.0675 -0.006" size="0.0069 0.0675 0.006" mass="0.036" material="mat_black_key" />
+      <site name="key_46_front" pos="0 -0.135 0" size="0.002" />
+    </body>
+    <body name="key_47" pos="0.36425 0.016375 0" gravcomp="1">
+      <joint name="key_47_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_47_front_geom" class="piano_key" pos="0 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_47_rear_geom" class="piano_key" pos="0.004437 -0.0672375 -0.006" size="0.006863 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_47_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="key_48" pos="0.38775 0.016375 0" gravcomp="1">
+      <joint name="key_48_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_48_front_geom" class="piano_key" pos="0 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_48_rear_geom" class="piano_key" pos="-0.004296 -0.0672375 -0.006" size="0.007004 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_48_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="key_49" pos="0.397808 0.0175 0.012" gravcomp="1">
+      <joint name="key_49_hinge" class="piano_key" range="0 0.059293997" stiffness="1.15" damping="0.042" springref="-0.015" />
+      <geom name="key_49_geom" class="piano_key" pos="0 -0.0675 -0.006" size="0.0069 0.0675 0.006" mass="0.036" material="mat_black_key" />
+      <site name="key_49_front" pos="0 -0.135 0" size="0.002" />
+    </body>
+    <body name="key_50" pos="0.41125 0.016375 0" gravcomp="1">
+      <joint name="key_50_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_50_front_geom" class="piano_key" pos="0 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_50_rear_geom" class="piano_key" pos="-2.7755576e-17 -0.0672375 -0.006" size="0.006092 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_50_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="key_51" pos="0.424692 0.0175 0.012" gravcomp="1">
+      <joint name="key_51_hinge" class="piano_key" range="0 0.059293997" stiffness="1.15" damping="0.042" springref="-0.015" />
+      <geom name="key_51_geom" class="piano_key" pos="0 -0.0675 -0.006" size="0.0069 0.0675 0.006" mass="0.036" material="mat_black_key" />
+      <site name="key_51_front" pos="0 -0.135 0" size="0.002" />
+    </body>
+    <body name="key_52" pos="0.43475 0.016375 0" gravcomp="1">
+      <joint name="key_52_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_52_front_geom" class="piano_key" pos="0 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_52_rear_geom" class="piano_key" pos="0.004296 -0.0672375 -0.006" size="0.007004 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_52_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="key_53" pos="0.45825 0.016375 0" gravcomp="1">
+      <joint name="key_53_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_53_front_geom" class="piano_key" pos="0 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_53_rear_geom" class="piano_key" pos="-0.004437 -0.0672375 -0.006" size="0.006863 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_53_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="key_54" pos="0.468026 0.0175 0.012" gravcomp="1">
+      <joint name="key_54_hinge" class="piano_key" range="0 0.059293997" stiffness="1.15" damping="0.042" springref="-0.015" />
+      <geom name="key_54_geom" class="piano_key" pos="0 -0.0675 -0.006" size="0.0069 0.0675 0.006" mass="0.036" material="mat_black_key" />
+      <site name="key_54_front" pos="0 -0.135 0" size="0.002" />
+    </body>
+    <body name="key_55" pos="0.48175 0.016375 0" gravcomp="1">
+      <joint name="key_55_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_55_front_geom" class="piano_key" pos="0 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_55_rear_geom" class="piano_key" pos="-0.000987 -0.0672375 -0.006" size="0.005387 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_55_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="key_56" pos="0.4935 0.0175 0.012" gravcomp="1">
+      <joint name="key_56_hinge" class="piano_key" range="0 0.059293997" stiffness="1.15" damping="0.042" springref="-0.015" />
+      <geom name="key_56_geom" class="piano_key" pos="0 -0.0675 -0.006" size="0.0069 0.0675 0.006" mass="0.036" material="mat_black_key" />
+      <site name="key_56_front" pos="0 -0.135 0" size="0.002" />
+    </body>
+    <body name="key_57" pos="0.50525 0.016375 0" gravcomp="1">
+      <joint name="key_57_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_57_front_geom" class="piano_key" pos="0 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_57_rear_geom" class="piano_key" pos="0.000987 -0.0672375 -0.006" size="0.005387 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_57_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="key_58" pos="0.518974 0.0175 0.012" gravcomp="1">
+      <joint name="key_58_hinge" class="piano_key" range="0 0.059293997" stiffness="1.15" damping="0.042" springref="-0.015" />
+      <geom name="key_58_geom" class="piano_key" pos="0 -0.0675 -0.006" size="0.0069 0.0675 0.006" mass="0.036" material="mat_black_key" />
+      <site name="key_58_front" pos="0 -0.135 0" size="0.002" />
+    </body>
+    <body name="key_59" pos="0.52875 0.016375 0" gravcomp="1">
+      <joint name="key_59_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_59_front_geom" class="piano_key" pos="0 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_59_rear_geom" class="piano_key" pos="0.004437 -0.0672375 -0.006" size="0.006863 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_59_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="key_60" pos="0.55225 0.016375 0" gravcomp="1">
+      <joint name="key_60_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_60_front_geom" class="piano_key" pos="0 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_60_rear_geom" class="piano_key" pos="-0.004296 -0.0672375 -0.006" size="0.007004 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_60_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="key_61" pos="0.562308 0.0175 0.012" gravcomp="1">
+      <joint name="key_61_hinge" class="piano_key" range="0 0.059293997" stiffness="1.15" damping="0.042" springref="-0.015" />
+      <geom name="key_61_geom" class="piano_key" pos="0 -0.0675 -0.006" size="0.0069 0.0675 0.006" mass="0.036" material="mat_black_key" />
+      <site name="key_61_front" pos="0 -0.135 0" size="0.002" />
+    </body>
+    <body name="key_62" pos="0.57575 0.016375 0" gravcomp="1">
+      <joint name="key_62_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_62_front_geom" class="piano_key" pos="0 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_62_rear_geom" class="piano_key" pos="0 -0.0672375 -0.006" size="0.006092 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_62_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="key_63" pos="0.589192 0.0175 0.012" gravcomp="1">
+      <joint name="key_63_hinge" class="piano_key" range="0 0.059293997" stiffness="1.15" damping="0.042" springref="-0.015" />
+      <geom name="key_63_geom" class="piano_key" pos="0 -0.0675 -0.006" size="0.0069 0.0675 0.006" mass="0.036" material="mat_black_key" />
+      <site name="key_63_front" pos="0 -0.135 0" size="0.002" />
+    </body>
+    <body name="key_64" pos="0.59925 0.016375 0" gravcomp="1">
+      <joint name="key_64_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_64_front_geom" class="piano_key" pos="0 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_64_rear_geom" class="piano_key" pos="0.004296 -0.0672375 -0.006" size="0.007004 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_64_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="key_65" pos="0.62275 0.016375 0" gravcomp="1">
+      <joint name="key_65_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_65_front_geom" class="piano_key" pos="0 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_65_rear_geom" class="piano_key" pos="-0.004437 -0.0672375 -0.006" size="0.006863 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_65_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="key_66" pos="0.632526 0.0175 0.012" gravcomp="1">
+      <joint name="key_66_hinge" class="piano_key" range="0 0.059293997" stiffness="1.15" damping="0.042" springref="-0.015" />
+      <geom name="key_66_geom" class="piano_key" pos="0 -0.0675 -0.006" size="0.0069 0.0675 0.006" mass="0.036" material="mat_black_key" />
+      <site name="key_66_front" pos="0 -0.135 0" size="0.002" />
+    </body>
+    <body name="key_67" pos="0.64625 0.016375 0" gravcomp="1">
+      <joint name="key_67_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_67_front_geom" class="piano_key" pos="0 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_67_rear_geom" class="piano_key" pos="-0.000987 -0.0672375 -0.006" size="0.005387 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_67_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="key_68" pos="0.658 0.0175 0.012" gravcomp="1">
+      <joint name="key_68_hinge" class="piano_key" range="0 0.059293997" stiffness="1.15" damping="0.042" springref="-0.015" />
+      <geom name="key_68_geom" class="piano_key" pos="0 -0.0675 -0.006" size="0.0069 0.0675 0.006" mass="0.036" material="mat_black_key" />
+      <site name="key_68_front" pos="0 -0.135 0" size="0.002" />
+    </body>
+    <body name="key_69" pos="0.66975 0.016375 0" gravcomp="1">
+      <joint name="key_69_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_69_front_geom" class="piano_key" pos="0 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_69_rear_geom" class="piano_key" pos="0.000987 -0.0672375 -0.006" size="0.005387 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_69_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="key_70" pos="0.683474 0.0175 0.012" gravcomp="1">
+      <joint name="key_70_hinge" class="piano_key" range="0 0.059293997" stiffness="1.15" damping="0.042" springref="-0.015" />
+      <geom name="key_70_geom" class="piano_key" pos="0 -0.0675 -0.006" size="0.0069 0.0675 0.006" mass="0.036" material="mat_black_key" />
+      <site name="key_70_front" pos="0 -0.135 0" size="0.002" />
+    </body>
+    <body name="key_71" pos="0.69325 0.016375 0" gravcomp="1">
+      <joint name="key_71_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_71_front_geom" class="piano_key" pos="0 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_71_rear_geom" class="piano_key" pos="0.004437 -0.0672375 -0.006" size="0.006863 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_71_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="key_72" pos="0.71675 0.016375 0" gravcomp="1">
+      <joint name="key_72_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_72_front_geom" class="piano_key" pos="0 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_72_rear_geom" class="piano_key" pos="-0.004296 -0.0672375 -0.006" size="0.007004 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_72_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="key_73" pos="0.726808 0.0175 0.012" gravcomp="1">
+      <joint name="key_73_hinge" class="piano_key" range="0 0.059293997" stiffness="1.15" damping="0.042" springref="-0.015" />
+      <geom name="key_73_geom" class="piano_key" pos="0 -0.0675 -0.006" size="0.0069 0.0675 0.006" mass="0.036" material="mat_black_key" />
+      <site name="key_73_front" pos="0 -0.135 0" size="0.002" />
+    </body>
+    <body name="key_74" pos="0.74025 0.016375 0" gravcomp="1">
+      <joint name="key_74_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_74_front_geom" class="piano_key" pos="0 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_74_rear_geom" class="piano_key" pos="0 -0.0672375 -0.006" size="0.006092 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_74_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="key_75" pos="0.753692 0.0175 0.012" gravcomp="1">
+      <joint name="key_75_hinge" class="piano_key" range="0 0.059293997" stiffness="1.15" damping="0.042" springref="-0.015" />
+      <geom name="key_75_geom" class="piano_key" pos="0 -0.0675 -0.006" size="0.0069 0.0675 0.006" mass="0.036" material="mat_black_key" />
+      <site name="key_75_front" pos="0 -0.135 0" size="0.002" />
+    </body>
+    <body name="key_76" pos="0.76375 0.016375 0" gravcomp="1">
+      <joint name="key_76_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_76_front_geom" class="piano_key" pos="0 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_76_rear_geom" class="piano_key" pos="0.004296 -0.0672375 -0.006" size="0.007004 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_76_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="key_77" pos="0.78725 0.016375 0" gravcomp="1">
+      <joint name="key_77_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_77_front_geom" class="piano_key" pos="0 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_77_rear_geom" class="piano_key" pos="-0.004437 -0.0672375 -0.006" size="0.006863 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_77_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="key_78" pos="0.797026 0.0175 0.012" gravcomp="1">
+      <joint name="key_78_hinge" class="piano_key" range="0 0.059293997" stiffness="1.15" damping="0.042" springref="-0.015" />
+      <geom name="key_78_geom" class="piano_key" pos="0 -0.0675 -0.006" size="0.0069 0.0675 0.006" mass="0.036" material="mat_black_key" />
+      <site name="key_78_front" pos="0 -0.135 0" size="0.002" />
+    </body>
+    <body name="key_79" pos="0.81075 0.016375 0" gravcomp="1">
+      <joint name="key_79_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_79_front_geom" class="piano_key" pos="0 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_79_rear_geom" class="piano_key" pos="-0.000987 -0.0672375 -0.006" size="0.005387 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_79_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="key_80" pos="0.8225 0.0175 0.012" gravcomp="1">
+      <joint name="key_80_hinge" class="piano_key" range="0 0.059293997" stiffness="1.15" damping="0.042" springref="-0.015" />
+      <geom name="key_80_geom" class="piano_key" pos="0 -0.0675 -0.006" size="0.0069 0.0675 0.006" mass="0.036" material="mat_black_key" />
+      <site name="key_80_front" pos="0 -0.135 0" size="0.002" />
+    </body>
+    <body name="key_81" pos="0.83425 0.016375 0" gravcomp="1">
+      <joint name="key_81_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_81_front_geom" class="piano_key" pos="0 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_81_rear_geom" class="piano_key" pos="0.000987 -0.0672375 -0.006" size="0.005387 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_81_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="key_82" pos="0.847974 0.0175 0.012" gravcomp="1">
+      <joint name="key_82_hinge" class="piano_key" range="0 0.059293997" stiffness="1.15" damping="0.042" springref="-0.015" />
+      <geom name="key_82_geom" class="piano_key" pos="0 -0.0675 -0.006" size="0.0069 0.0675 0.006" mass="0.036" material="mat_black_key" />
+      <site name="key_82_front" pos="0 -0.135 0" size="0.002" />
+    </body>
+    <body name="key_83" pos="0.85775 0.016375 0" gravcomp="1">
+      <joint name="key_83_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_83_front_geom" class="piano_key" pos="0 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_83_rear_geom" class="piano_key" pos="0.004437 -0.0672375 -0.006" size="0.006863 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_83_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="key_84" pos="0.88125 0.016375 0" gravcomp="1">
+      <joint name="key_84_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_84_front_geom" class="piano_key" pos="0 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_84_rear_geom" class="piano_key" pos="-0.004296 -0.0672375 -0.006" size="0.007004 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_84_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="key_85" pos="0.891308 0.0175 0.012" gravcomp="1">
+      <joint name="key_85_hinge" class="piano_key" range="0 0.059293997" stiffness="1.15" damping="0.042" springref="-0.015" />
+      <geom name="key_85_geom" class="piano_key" pos="0 -0.0675 -0.006" size="0.0069 0.0675 0.006" mass="0.036" material="mat_black_key" />
+      <site name="key_85_front" pos="0 -0.135 0" size="0.002" />
+    </body>
+    <body name="key_86" pos="0.90475 0.016375 0" gravcomp="1">
+      <joint name="key_86_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_86_front_geom" class="piano_key" pos="0 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_86_rear_geom" class="piano_key" pos="0 -0.0672375 -0.006" size="0.006092 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_86_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="key_87" pos="0.918192 0.0175 0.012" gravcomp="1">
+      <joint name="key_87_hinge" class="piano_key" range="0 0.059293997" stiffness="1.15" damping="0.042" springref="-0.015" />
+      <geom name="key_87_geom" class="piano_key" pos="0 -0.0675 -0.006" size="0.0069 0.0675 0.006" mass="0.036" material="mat_black_key" />
+      <site name="key_87_front" pos="0 -0.135 0" size="0.002" />
+    </body>
+    <body name="key_88" pos="0.92825 0.016375 0" gravcomp="1">
+      <joint name="key_88_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_88_front_geom" class="piano_key" pos="0 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_88_rear_geom" class="piano_key" pos="0.004296 -0.0672375 -0.006" size="0.007004 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_88_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="key_89" pos="0.95175 0.016375 0" gravcomp="1">
+      <joint name="key_89_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_89_front_geom" class="piano_key" pos="0 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_89_rear_geom" class="piano_key" pos="-0.004437 -0.0672375 -0.006" size="0.006863 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_89_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="key_90" pos="0.961526 0.0175 0.012" gravcomp="1">
+      <joint name="key_90_hinge" class="piano_key" range="0 0.059293997" stiffness="1.15" damping="0.042" springref="-0.015" />
+      <geom name="key_90_geom" class="piano_key" pos="0 -0.0675 -0.006" size="0.0069 0.0675 0.006" mass="0.036" material="mat_black_key" />
+      <site name="key_90_front" pos="0 -0.135 0" size="0.002" />
+    </body>
+    <body name="key_91" pos="0.97525 0.016375 0" gravcomp="1">
+      <joint name="key_91_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_91_front_geom" class="piano_key" pos="0 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_91_rear_geom" class="piano_key" pos="-0.000987 -0.0672375 -0.006" size="0.005387 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_91_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="key_92" pos="0.987 0.0175 0.012" gravcomp="1">
+      <joint name="key_92_hinge" class="piano_key" range="0 0.059293997" stiffness="1.15" damping="0.042" springref="-0.015" />
+      <geom name="key_92_geom" class="piano_key" pos="0 -0.0675 -0.006" size="0.0069 0.0675 0.006" mass="0.036" material="mat_black_key" />
+      <site name="key_92_front" pos="0 -0.135 0" size="0.002" />
+    </body>
+    <body name="key_93" pos="0.99875 0.016375 0" gravcomp="1">
+      <joint name="key_93_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_93_front_geom" class="piano_key" pos="5.5511151e-17 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_93_rear_geom" class="piano_key" pos="0.000987 -0.0672375 -0.006" size="0.005387 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_93_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="key_94" pos="1.012474 0.0175 0.012" gravcomp="1">
+      <joint name="key_94_hinge" class="piano_key" range="0 0.059293997" stiffness="1.15" damping="0.042" springref="-0.015" />
+      <geom name="key_94_geom" class="piano_key" pos="0 -0.0675 -0.006" size="0.0069 0.0675 0.006" mass="0.036" material="mat_black_key" />
+      <site name="key_94_front" pos="0 -0.135 0" size="0.002" />
+    </body>
+    <body name="key_95" pos="1.02225 0.016375 0" gravcomp="1">
+      <joint name="key_95_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_95_front_geom" class="piano_key" pos="0 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_95_rear_geom" class="piano_key" pos="0.004437 -0.0672375 -0.006" size="0.006863 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_95_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="key_96" pos="1.04575 0.016375 0" gravcomp="1">
+      <joint name="key_96_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_96_front_geom" class="piano_key" pos="0 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_96_rear_geom" class="piano_key" pos="-0.004296 -0.0672375 -0.006" size="0.007004 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_96_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="key_97" pos="1.055808 0.0175 0.012" gravcomp="1">
+      <joint name="key_97_hinge" class="piano_key" range="0 0.059293997" stiffness="1.15" damping="0.042" springref="-0.015" />
+      <geom name="key_97_geom" class="piano_key" pos="0 -0.0675 -0.006" size="0.0069 0.0675 0.006" mass="0.036" material="mat_black_key" />
+      <site name="key_97_front" pos="0 -0.135 0" size="0.002" />
+    </body>
+    <body name="key_98" pos="1.06925 0.016375 0" gravcomp="1">
+      <joint name="key_98_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_98_front_geom" class="piano_key" pos="0 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_98_rear_geom" class="piano_key" pos="-1.110223e-16 -0.0672375 -0.006" size="0.006092 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_98_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="key_99" pos="1.082692 0.0175 0.012" gravcomp="1">
+      <joint name="key_99_hinge" class="piano_key" range="0 0.059293997" stiffness="1.15" damping="0.042" springref="-0.015" />
+      <geom name="key_99_geom" class="piano_key" pos="0 -0.0675 -0.006" size="0.0069 0.0675 0.006" mass="0.036" material="mat_black_key" />
+      <site name="key_99_front" pos="0 -0.135 0" size="0.002" />
+    </body>
+    <body name="key_100" pos="1.09275 0.016375 0" gravcomp="1">
+      <joint name="key_100_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_100_front_geom" class="piano_key" pos="0 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_100_rear_geom" class="piano_key" pos="0.004296 -0.0672375 -0.006" size="0.007004 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_100_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="key_101" pos="1.11625 0.016375 0" gravcomp="1">
+      <joint name="key_101_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_101_front_geom" class="piano_key" pos="0 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_101_rear_geom" class="piano_key" pos="-0.004437 -0.0672375 -0.006" size="0.006863 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_101_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="key_102" pos="1.126026 0.0175 0.012" gravcomp="1">
+      <joint name="key_102_hinge" class="piano_key" range="0 0.059293997" stiffness="1.15" damping="0.042" springref="-0.015" />
+      <geom name="key_102_geom" class="piano_key" pos="0 -0.0675 -0.006" size="0.0069 0.0675 0.006" mass="0.036" material="mat_black_key" />
+      <site name="key_102_front" pos="0 -0.135 0" size="0.002" />
+    </body>
+    <body name="key_103" pos="1.13975 0.016375 0" gravcomp="1">
+      <joint name="key_103_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_103_front_geom" class="piano_key" pos="0 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_103_rear_geom" class="piano_key" pos="-0.000987 -0.0672375 -0.006" size="0.005387 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_103_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="key_104" pos="1.1515 0.0175 0.012" gravcomp="1">
+      <joint name="key_104_hinge" class="piano_key" range="0 0.059293997" stiffness="1.15" damping="0.042" springref="-0.015" />
+      <geom name="key_104_geom" class="piano_key" pos="0 -0.0675 -0.006" size="0.0069 0.0675 0.006" mass="0.036" material="mat_black_key" />
+      <site name="key_104_front" pos="0 -0.135 0" size="0.002" />
+    </body>
+    <body name="key_105" pos="1.16325 0.016375 0" gravcomp="1">
+      <joint name="key_105_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_105_front_geom" class="piano_key" pos="0 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_105_rear_geom" class="piano_key" pos="0.000987 -0.0672375 -0.006" size="0.005387 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_105_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="key_106" pos="1.176974 0.0175 0.012" gravcomp="1">
+      <joint name="key_106_hinge" class="piano_key" range="0 0.059293997" stiffness="1.15" damping="0.042" springref="-0.015" />
+      <geom name="key_106_geom" class="piano_key" pos="0 -0.0675 -0.006" size="0.0069 0.0675 0.006" mass="0.036" material="mat_black_key" />
+      <site name="key_106_front" pos="0 -0.135 0" size="0.002" />
+    </body>
+    <body name="key_107" pos="1.18675 0.016375 0" gravcomp="1">
+      <joint name="key_107_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_107_front_geom" class="piano_key" pos="0 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_107_rear_geom" class="piano_key" pos="0.004437 -0.0672375 -0.006" size="0.006863 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_107_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="key_108" pos="1.21025 0.016375 0" gravcomp="1">
+      <joint name="key_108_hinge" class="piano_key" range="0 0.057174001" stiffness="1.40" damping="0.052" springref="-0.015" />
+      <geom name="key_108_front_geom" class="piano_key" pos="0 -0.1547375 -0.006" size="0.0113 0.0202625 0.006" mass="0.032" material="mat_white_key" />
+      <geom name="key_108_rear_geom" class="piano_key" pos="0 -0.0672375 -0.006" size="0.0113 0.0672375 0.006" mass="0.020" material="mat_white_key" />
+      <site name="key_108_front" pos="0 -0.175 0" size="0.002" />
+    </body>
+    <body name="lh_forearm" pos="0.34999999 -0.22 0.055" quat="0 0 0 1">
+      <joint name="lh_wrist_tx" class="hand_palm" type="slide" pos="0 0 0" axis="-1 0 0" limited="true" range="-0.2 1.45" damping="6.5" armature="0.025" ref="0.34999999" />
+      <joint name="lh_wrist_ty" class="hand_palm" type="slide" pos="0 0 0" axis="0 1 0" limited="true" range="-0.1 0.45" damping="6.5" armature="0.025" ref="0.22" />
+      <joint name="lh_wrist_tz" class="hand_palm" type="slide" pos="0 0 0" axis="0 0 1" limited="true" range="-0.015 0.28" damping="6.5" armature="0.025" ref="0.055" />
+      <joint name="lh_forearm_roll" class="hand_palm" type="hinge" pos="0 0 0" axis="0 -1 0" limited="true" range="-1.2 1.2" damping="0.25" armature="0.004" />
+      <geom name="lh_forearm_col" class="hand_palm" fromto="0 0.16 0 0 0.019999996 0" size="0.0165" mass="0.42" contype="16" conaffinity="46" material="mat_lh" />
+      <body name="lh_palm" pos="0 0 0" quat="0.0064092479 8.2009487e-05 0.01281604 0.99989736">
+        <joint name="lh_wrist_pitch" class="hand_palm" type="hinge" pos="0 0 0" axis="-0.99991786 -0.012815077 0.00032820692" limited="true" range="-0.85 0.95" damping="0.18" armature="0.0025" />
+        <joint name="lh_wrist_yaw" class="hand_palm" type="hinge" pos="0 0 0" axis="-2.0291191e-07 0.025630509 0.99967152" limited="true" range="-0.65 0.65" damping="0.18" armature="0.0025" />
+        <geom name="lh_palm_col0" class="hand_palm" fromto="0.013806585 0.015147652 -0.0013886937 0.018229324 0.060218882 -0.001543942" size="0.0095" mass="0.12" contype="16" conaffinity="46" material="mat_lh" />
+        <geom name="lh_palm_col1" class="hand_palm" fromto="-0.00017943185 0.013994271 -0.00035879976 0.00017950129 0.064012177 -0.00064087729" size="0.01" mass="0.12" contype="16" conaffinity="46" material="mat_lh" />
+        <site name="lh_wrist_site" pos="0 0 0" size="0.0025" rgba="1 1 1 0.8" />
+        <body name="lh_cmc4" pos="-0.0093068834 0.023849213 -0.0016117968" quat="0.9944768 -0.0029955183 0.0023729762 0.10488728">
+          <joint name="lh_cmc4_flex" class="hand_palm" type="hinge" pos="0 0 0" axis="-0.92211473 0.17771806 -0.34368688" limited="true" range="-0.08 0.42" damping="0.06" armature="0.0012" />
+          <geom name="lh_cmc4_col" class="hand_palm" fromto="-0.00058835361 0.0021568495 -4.2304164e-05 -0.0013728606 0.039039217 0.00023456349" size="0.0078" mass="0.032" contype="16" conaffinity="46" material="mat_lh" />
+          <body name="lh_f4_pp" pos="-2.5974586e-08 0.050999999 -2.3283064e-09" quat="0.99508554 -0.0097566452 -0.00096609734 -0.098532818">
+            <joint name="lh_f4_mcp_abd" class="hand_phalanx" type="hinge" pos="0 0 0" axis="-2.3283067e-10 9.3132257e-09 1" limited="true" range="-0.55 0.55" damping="0.035" armature="0.0007" />
+            <joint name="lh_f4_mcp_flex" class="hand_phalanx" type="hinge" pos="0 0 0" axis="-1 1.8917488e-08 -1.5483234e-07" limited="true" range="-0.55 1.6" damping="0.035" armature="0.0007" />
+            <geom name="lh_f4_pp_col" class="hand_phalanx" fromto="5.6040939e-10 0.0043055955 -4.8937765e-09 4.3267728e-10 0.035879992 -4.8349644e-09" size="0.007232" mass="0.014" contype="1" conaffinity="15" material="mat_lh" />
+            <body name="lh_f4_mp" pos="4.3267728e-10 0.035879992 -1.1096744e-09" quat="1 9.3132213e-10 -1.1641532e-10 2.0227162e-09">
+              <joint name="lh_f4_pip_flex" class="hand_phalanx" type="hinge" pos="0 0 0" axis="-1 2.296292e-08 -1.545995e-07" limited="true" range="0 1.92" damping="0.025" armature="0.0005" />
+              <geom name="lh_f4_mp_col" class="hand_phalanx" fromto="0 0.0011700024 -4.7069193e-09 0 0.023399994 -4.7069193e-09" size="0.006848" mass="0.01" contype="1" conaffinity="15" material="mat_lh" />
+              <body name="lh_f4_dp" pos="0 0.023399994 -9.81629e-10" quat="1 -2.7755569e-17 -1.0408338e-17 1.2251617e-17">
+                <joint name="lh_f4_dip_flex" class="hand_phalanx" type="hinge" pos="0 0 0" axis="-1 2.296292e-08 -1.545995e-07" limited="true" range="-0.1 1.45" damping="0.018" armature="0.00035" />
+                <geom name="lh_f4_dp_col" class="hand_phalanx" fromto="0 0.000936002 -4.7069193e-09 0 0.018720001 -4.7069193e-09" size="0.0064" mass="0.008" contype="1" conaffinity="15" material="mat_lh" />
+                <site name="lh_f4_distal" pos="0 4.6452703e-10 -4.7069193e-09" size="0.002" rgba="0.2 0.9 1 0.8" />
+                <site name="lh_f4_tip" pos="0 0.018720001 -4.7069193e-09" size="0.0025" rgba="1 0.85 0.2 0.8" />
+              </body>
+            </body>
+          </body>
+        </body>
+        <body name="lh_cmc5" pos="-0.018280502 0.021683432 -0.0035569309" quat="0.97370988 -0.022948172 0.00046901614 0.22663239">
+          <joint name="lh_cmc5_flex" class="hand_palm" type="hinge" pos="0 0 0" axis="-0.8312555 0.40413216 -0.38169557" limited="true" range="-0.08 0.55" damping="0.06" armature="0.0012" />
+          <geom name="lh_cmc5_col" class="hand_palm" fromto="-0.00051590812 0.0035676197 7.6690689e-05 -0.0011608304 0.037116174 -0.0002023587" size="0.0072" mass="0.028" contype="16" conaffinity="46" material="mat_lh" />
+          <body name="lh_f5_pp" pos="1.4758669e-08 0.04652955 -2.0954758e-09" quat="0.97535664 0.010482303 0.0023683715 -0.2203725">
+            <joint name="lh_f5_mcp_abd" class="hand_phalanx" type="hinge" pos="0 0 0" axis="9.3132208e-10 1.1175871e-08 1" limited="true" range="-0.65 0.65" damping="0.035" armature="0.0007" />
+            <joint name="lh_f5_mcp_flex" class="hand_phalanx" type="hinge" pos="0 0 0" axis="-1 2.5960613e-08 -1.5553084e-07" limited="true" range="-0.55 1.6" damping="0.035" armature="0.0007" />
+            <geom name="lh_f5_pp_col" class="hand_phalanx" fromto="3.3785774e-08 0.0035327896 4.1061194e-09 3.3116979e-08 0.029439978 4.0578634e-09" size="0.006441" mass="0.014" contype="1" conaffinity="15" material="mat_lh" />
+            <body name="lh_f5_mp" pos="3.3116979e-08 0.029439978 4.0578634e-09" quat="1 -9.3132435e-10 4.6565768e-10 1.2907545e-08">
+              <joint name="lh_f5_pip_flex" class="hand_phalanx" type="hinge" pos="0 0 0" axis="-1 5.1775704e-08 -1.5646216e-07" limited="true" range="0 1.92" damping="0.025" armature="0.0005" />
+              <geom name="lh_f5_mp_col" class="hand_phalanx" fromto="2.9802322e-08 0.00096000655 4.1126995e-09 2.9802322e-08 0.019200012 4.1126995e-09" size="0.006099" mass="0.01" contype="1" conaffinity="15" material="mat_lh" />
+              <body name="lh_f5_dp" pos="2.9802322e-08 0.019200012 4.1126995e-09" quat="1 2.220446e-16 -3.5527137e-15 5.2432038e-16">
+                <joint name="lh_f5_dip_flex" class="hand_phalanx" type="hinge" pos="0 0 0" axis="-1 5.1775704e-08 -1.5646216e-07" limited="true" range="-0.1 1.45" damping="0.018" armature="0.00035" />
+                <geom name="lh_f5_dp_col" class="hand_phalanx" fromto="2.9802322e-08 0.00076799019 4.1126995e-09 2.9802322e-08 0.015359989 4.1126995e-09" size="0.0057" mass="0.008" contype="1" conaffinity="15" material="mat_lh" />
+                <site name="lh_f5_distal" pos="2.9802322e-08 -8.2284624e-09 4.1126995e-09" size="0.002" rgba="0.2 0.9 1 0.8" />
+                <site name="lh_f5_tip" pos="2.9802322e-08 0.015359989 4.1126995e-09" size="0.0025" rgba="1 0.85 0.2 0.8" />
+              </body>
+            </body>
+          </body>
+        </body>
+        <body name="lh_f1_mc" pos="0.023690399 0.024092697 -0.008620332" quat="0.88528329 0.027240012 0.31186953 -0.34390253">
+          <joint name="lh_f1_cmc_abd" class="hand_palm" type="hinge" pos="0 0 0" axis="0.58590508 0.14669079 -0.79699254" limited="true" range="-1.15 0.95" damping="0.05" armature="0.001" />
+          <joint name="lh_f1_cmc_flex" class="hand_palm" type="hinge" pos="0 0 0" axis="-1 6.7055232e-08 -2.3841861e-07" limited="true" range="-0.65 1.15" damping="0.05" armature="0.001" />
+          <geom name="lh_f1_mc_col" class="hand_palm" fromto="-1.4901161e-08 -1.816079e-08 -3.3527613e-08 -1.6763806e-08 0.04099999 -3.3527613e-08" size="0.0092" mass="0.026" contype="16" conaffinity="46" material="mat_lh" />
+          <body name="lh_f1_pp" pos="-1.6763806e-08 0.04099999 -3.3527613e-08" quat="0.98598588 -0.093205549 0.03707654 0.13330398">
+            <joint name="lh_f1_mcp_flex" class="hand_phalanx" type="hinge" pos="0 0 0" axis="-1 1.5646221e-07 -1.2665988e-07" limited="true" range="-0.25 1.3" damping="0.035" armature="0.0006" />
+            <geom name="lh_f1_pp_col" class="hand_phalanx" fromto="7.4505806e-09 1.44355e-08 -7.4505806e-09 2.9802322e-08 0.033040017 -1.1175871e-08" size="0.0085" mass="0.016" contype="1" conaffinity="15" material="mat_lh" />
+            <body name="lh_f1_dp" pos="2.9802322e-08 0.033040017 -1.1175871e-08" quat="0.99955004 -0.018250376 0.0037635134 0.023504348">
+              <joint name="lh_f1_ip_flex" class="hand_phalanx" type="hinge" pos="0 0 0" axis="-1 2.4586919e-07 -1.7508866e-07" limited="true" range="-0.2 1.45" damping="0.025" armature="0.0004" />
+              <geom name="lh_f1_dp_col" class="hand_phalanx" fromto="3.7252903e-09 -5.5879354e-09 1.4901161e-08 5.5879354e-09 0.025959982 1.8626451e-08" size="0.008" mass="0.012" contype="1" conaffinity="15" material="mat_lh" />
+              <site name="lh_f1_distal" pos="3.7252903e-09 -5.5879354e-09 1.4901161e-08" size="0.002" rgba="0.2 0.9 1 0.8" />
+              <site name="lh_f1_tip" pos="5.5879354e-09 0.025959982 1.8626451e-08" size="0.0025" rgba="1 0.85 0.2 0.8" />
+            </body>
+          </body>
+        </body>
+        <body name="lh_f2_pp" pos="0.021049578 0.074277207 -0.00090405351" quat="0.9998973 -0.012816039 8.2048071e-05 0.006409239">
+          <joint name="lh_f2_mcp_abd" class="hand_phalanx" type="hinge" pos="0 0 0" axis="5.8207314e-11 1.4901161e-08 1" limited="true" range="-0.65 0.65" damping="0.035" armature="0.0007" />
+          <joint name="lh_f2_mcp_flex" class="hand_phalanx" type="hinge" pos="0 0 0" axis="-1 -1.4954823e-08 -1.5483234e-07" limited="true" range="-0.55 1.6" damping="0.035" armature="0.0007" />
+          <geom name="lh_f2_pp_col" class="hand_phalanx" fromto="3.3003893e-09 0.0041399961 1.4540357e-09 2.5947577e-09 0.03450001 1.5105854e-09" size="0.007458" mass="0.014" contype="1" conaffinity="15" material="mat_lh" />
+          <body name="lh_f2_mp" pos="2.5947577e-09 0.03450001 1.5105854e-09" quat="1 9.3132069e-10 2.9103834e-11 1.1621069e-08">
+            <joint name="lh_f2_pip_flex" class="hand_phalanx" type="hinge" pos="0 0 0" axis="-1 8.2873131e-09 -1.5489054e-07" limited="true" range="0 1.92" damping="0.025" armature="0.0005" />
+            <geom name="lh_f2_mp_col" class="hand_phalanx" fromto="0 0.0011249983 1.7399238e-09 0 0.022500006 1.7399238e-09" size="0.007062" mass="0.01" contype="1" conaffinity="15" material="mat_lh" />
+            <body name="lh_f2_dp" pos="0 0.022500006 1.7399238e-09" quat="1 4.1983077e-27 3.4694461e-18 1.6968029e-17">
+              <joint name="lh_f2_dip_flex" class="hand_phalanx" type="hinge" pos="0 0 0" axis="-1 8.2873131e-09 -1.5489054e-07" limited="true" range="-0.1 1.45" damping="0.018" armature="0.00035" />
+              <geom name="lh_f2_dp_col" class="hand_phalanx" fromto="0 0.00089999818 1.7399238e-09 0 0.018000005 1.7399238e-09" size="0.0066" mass="0.008" contype="1" conaffinity="15" material="mat_lh" />
+              <site name="lh_f2_distal" pos="0 -2.1441076e-09 1.7399238e-09" size="0.002" rgba="0.2 0.9 1 0.8" />
+              <site name="lh_f2_tip" pos="0 0.018000005 1.7399238e-09" size="0.0025" rgba="1 0.85 0.2 0.8" />
+            </body>
+          </body>
+        </body>
+        <body name="lh_f3_pp" pos="3.0925616e-08 0.078032084 -4.3946784e-09" quat="0.9998973 -0.01281604 8.2048224e-05 0.0064092511">
+          <joint name="lh_f3_mcp_abd" class="hand_phalanx" type="hinge" pos="0 0 0" axis="5.8207689e-11 1.3038516e-08 1" limited="true" range="-0.55 0.55" damping="0.035" armature="0.0007" />
+          <joint name="lh_f3_mcp_flex" class="hand_phalanx" type="hinge" pos="0 0 0" axis="-1 1.0207257e-08 -1.5483234e-07" limited="true" range="-0.55 1.6" damping="0.035" armature="0.0007" />
+          <geom name="lh_f3_pp_col" class="hand_phalanx" fromto="-2.5826802e-10 0.0045815976 -2.0451325e-09 -1.9431107e-10 0.03817999 -1.9199686e-09" size="0.007684" mass="0.014" contype="1" conaffinity="15" material="mat_lh" />
+          <body name="lh_f3_mp" pos="-1.9431107e-10 0.03817999 -1.9199686e-09" quat="1 1.862645e-09 2.9103818e-11 -9.5178621e-10">
+            <joint name="lh_f3_pip_flex" class="hand_phalanx" type="hinge" pos="0 0 0" axis="-1 8.303684e-09 -1.5489054e-07" limited="true" range="0 1.92" damping="0.025" armature="0.0005" />
+            <geom name="lh_f3_mp_col" class="hand_phalanx" fromto="0 0.0012449975 -1.5127775e-09 0 0.024900002 -1.5127775e-09" size="0.007276" mass="0.01" contype="1" conaffinity="15" material="mat_lh" />
+            <body name="lh_f3_dp" pos="0 0.024900002 -1.5127775e-09" quat="1 8.3966324e-27 3.4694461e-18 1.6940818e-17">
+              <joint name="lh_f3_dip_flex" class="hand_phalanx" type="hinge" pos="0 0 0" axis="-1 8.303684e-09 -1.5489054e-07" limited="true" range="-0.1 1.45" damping="0.018" armature="0.00035" />
+              <geom name="lh_f3_dp_col" class="hand_phalanx" fromto="0 0.00099599909 -1.5127775e-09 0 0.019920005 -1.5127775e-09" size="0.0068" mass="0.008" contype="1" conaffinity="15" material="mat_lh" />
+              <site name="lh_f3_distal" pos="0 -1.9590563e-09 -1.5127775e-09" size="0.002" rgba="0.2 0.9 1 0.8" />
+              <site name="lh_f3_tip" pos="0 0.019920005 -1.5127775e-09" size="0.0025" rgba="1 0.85 0.2 0.8" />
+            </body>
+          </body>
+        </body>
+      </body>
+    </body>
+    <body name="rh_forearm" pos="0.64999998 -0.22 0.055" quat="0 0 0 1">
+      <joint name="rh_wrist_tx" class="hand_palm" type="slide" pos="0 0 0" axis="-1 0 0" limited="true" range="-0.2 1.45" damping="6.5" armature="0.025" ref="0.64999998" />
+      <joint name="rh_wrist_ty" class="hand_palm" type="slide" pos="0 0 0" axis="0 1 0" limited="true" range="-0.1 0.45" damping="6.5" armature="0.025" ref="0.22" />
+      <joint name="rh_wrist_tz" class="hand_palm" type="slide" pos="0 0 0" axis="0 0 1" limited="true" range="-0.015 0.28" damping="6.5" armature="0.025" ref="0.055" />
+      <joint name="rh_forearm_roll" class="hand_palm" type="hinge" pos="0 0 0" axis="0 1 0" limited="true" range="-1.2 1.2" damping="0.25" armature="0.004" />
+      <geom name="rh_forearm_col" class="hand_palm" fromto="0 0.16 0 0 0.019999996 0" size="0.0165" mass="0.42" contype="32" conaffinity="29" material="mat_rh" />
+      <body name="rh_palm" pos="0 0 0" quat="0.0064092479 8.2009487e-05 -0.01281604 -0.99989736">
+        <joint name="rh_wrist_pitch" class="hand_palm" type="hinge" pos="0 0 0" axis="-0.99991786 0.012815077 -0.00032820692" limited="true" range="-0.85 0.95" damping="0.18" armature="0.0025" />
+        <joint name="rh_wrist_yaw" class="hand_palm" type="hinge" pos="0 0 0" axis="-2.0291191e-07 -0.025630509 -0.99967152" limited="true" range="-0.65 0.65" damping="0.18" armature="0.0025" />
+        <geom name="rh_palm_col0" class="hand_palm" fromto="-0.013806555 0.01514762 -0.0013886924 -0.018229265 0.060218852 -0.0015439406" size="0.0095" mass="0.12" contype="32" conaffinity="29" material="mat_rh" />
+        <geom name="rh_palm_col1" class="hand_palm" fromto="0.00017949146 0.01399424 -0.00035879842 -0.00017947149 0.064012147 -0.00064087589" size="0.01" mass="0.12" contype="32" conaffinity="29" material="mat_rh" />
+        <site name="rh_wrist_site" pos="0 0 0" size="0.0025" rgba="1 1 1 0.8" />
+        <body name="rh_cmc4" pos="0.0093069728 0.023849182 -0.0016117954" quat="0.9944768 -0.0029955183 -0.0023729762 -0.10488728">
+          <joint name="rh_cmc4_flex" class="hand_palm" type="hinge" pos="0 0 0" axis="-0.92211473 -0.17771806 0.34368688" limited="true" range="-0.08 0.42" damping="0.06" armature="0.0012" />
+          <geom name="rh_cmc4_col" class="hand_palm" fromto="0.0005883238 0.0021568458 -4.2303698e-05 0.0013727712 0.039039213 0.00023456407" size="0.0078" mass="0.032" contype="32" conaffinity="29" material="mat_rh" />
+          <body name="rh_f4_pp" pos="-6.3432381e-08 0.051000003 -1.6298145e-09" quat="0.99508554 -0.0097566452 0.00096609734 0.098532818">
+            <joint name="rh_f4_mcp_abd" class="hand_phalanx" type="hinge" pos="0 0 0" axis="-2.3283067e-10 -9.3132257e-09 -1" limited="true" range="-0.55 0.55" damping="0.035" armature="0.0007" />
+            <joint name="rh_f4_mcp_flex" class="hand_phalanx" type="hinge" pos="0 0 0" axis="-1 -1.8917488e-08 1.5483234e-07" limited="true" range="-0.55 1.6" damping="0.035" armature="0.0007" />
+            <geom name="rh_f4_pp_col" class="hand_phalanx" fromto="-5.6040939e-10 0.0043055993 -3.2639158e-09 -4.3267734e-10 0.035879999 -3.205104e-09" size="0.007232" mass="0.014" contype="2" conaffinity="15" material="mat_rh" />
+            <body name="rh_f4_mp" pos="-4.3267734e-10 0.035879999 5.2018634e-10" quat="1 9.3132213e-10 1.1641532e-10 -2.0227162e-09">
+              <joint name="rh_f4_pip_flex" class="hand_phalanx" type="hinge" pos="0 0 0" axis="-1 -2.296292e-08 1.545995e-07" limited="true" range="0 1.92" damping="0.025" armature="0.0005" />
+              <geom name="rh_f4_mp_col" class="hand_phalanx" fromto="0 0.001170003 -2.8442244e-09 0 0.023399996 -2.8442244e-09" size="0.006848" mass="0.01" contype="2" conaffinity="15" material="mat_rh" />
+              <body name="rh_f4_dp" pos="0 0.023399996 8.8106589e-10" quat="1 -2.7755569e-17 1.0408338e-17 -1.2251617e-17">
+                <joint name="rh_f4_dip_flex" class="hand_phalanx" type="hinge" pos="0 0 0" axis="-1 -2.296292e-08 1.545995e-07" limited="true" range="-0.1 1.45" damping="0.018" armature="0.00035" />
+                <geom name="rh_f4_dp_col" class="hand_phalanx" fromto="0 0.00093600259 -2.8442244e-09 0 0.018720003 -2.8442244e-09" size="0.0064" mass="0.008" contype="2" conaffinity="15" material="mat_rh" />
+                <site name="rh_f4_distal" pos="0 1.0757049e-09 -2.8442244e-09" size="0.002" rgba="0.2 0.9 1 0.8" />
+                <site name="rh_f4_tip" pos="0 0.018720003 -2.8442244e-09" size="0.0025" rgba="1 0.85 0.2 0.8" />
+              </body>
+            </body>
+          </body>
+        </body>
+        <body name="rh_cmc5" pos="0.018280562 0.0216834 -0.0035569295" quat="0.97370988 -0.022948172 -0.00046901614 -0.22663239">
+          <joint name="rh_cmc5_flex" class="hand_palm" type="hinge" pos="0 0 0" axis="-0.8312555 -0.40413216 0.38169557" limited="true" range="-0.08 0.55" damping="0.06" armature="0.0012" />
+          <geom name="rh_cmc5_col" class="hand_palm" fromto="0.00051587832 0.0035675974 7.6687196e-05 0.0011608304 0.037116211 -0.00020236126" size="0.0072" mass="0.028" contype="32" conaffinity="29" material="mat_rh" />
+          <body name="rh_f5_pp" pos="-1.4758669e-08 0.046529572 -5.3551048e-09" quat="0.97535664 0.010482303 -0.0023683715 0.2203725">
+            <joint name="rh_f5_mcp_abd" class="hand_phalanx" type="hinge" pos="0 0 0" axis="9.3132208e-10 -1.1175871e-08 -1" limited="true" range="-0.65 0.65" damping="0.035" armature="0.0007" />
+            <joint name="rh_f5_mcp_flex" class="hand_phalanx" type="hinge" pos="0 0 0" axis="-1 -2.5960613e-08 1.5553084e-07" limited="true" range="-0.55 1.6" damping="0.035" armature="0.0007" />
+            <geom name="rh_f5_pp_col" class="hand_phalanx" fromto="-3.9834518e-09 0.0035327857 5.0375166e-09 -3.3146552e-09 0.029439975 4.9892606e-09" size="0.006441" mass="0.014" contype="2" conaffinity="15" material="mat_rh" />
+            <body name="rh_f5_mp" pos="-3.3146552e-09 0.029439975 4.9892606e-09" quat="1 -9.3132435e-10 -4.6565768e-10 -1.2907545e-08">
+              <joint name="rh_f5_pip_flex" class="hand_phalanx" type="hinge" pos="0 0 0" axis="-1 -5.1775704e-08 1.5646216e-07" limited="true" range="0 1.92" damping="0.025" armature="0.0005" />
+              <geom name="rh_f5_mp_col" class="hand_phalanx" fromto="0 0.0009600136 4.1127777e-09 0 0.019200018 4.1127777e-09" size="0.006099" mass="0.01" contype="2" conaffinity="15" material="mat_rh" />
+              <body name="rh_f5_dp" pos="0 0.019200018 4.1127777e-09" quat="1 2.220446e-16 3.5527137e-15 -5.2432038e-16">
+                <joint name="rh_f5_dip_flex" class="hand_phalanx" type="hinge" pos="0 0 0" axis="-1 -5.1775704e-08 1.5646216e-07" limited="true" range="-0.1 1.45" damping="0.018" armature="0.00035" />
+                <geom name="rh_f5_dp_col" class="hand_phalanx" fromto="0 0.00076798978 4.1127777e-09 0 0.015359989 4.1127777e-09" size="0.0057" mass="0.008" contype="2" conaffinity="15" material="mat_rh" />
+                <site name="rh_f5_distal" pos="0 -8.6068352e-09 4.1127777e-09" size="0.002" rgba="0.2 0.9 1 0.8" />
+                <site name="rh_f5_tip" pos="0 0.015359989 4.1127777e-09" size="0.0025" rgba="1 0.85 0.2 0.8" />
+              </body>
+            </body>
+          </body>
+        </body>
+        <body name="rh_f1_mc" pos="-0.02369028 0.024092665 -0.0086203311" quat="0.88528335 0.027239878 -0.31186956 0.34390229">
+          <joint name="rh_f1_cmc_abd" class="hand_palm" type="hinge" pos="0 0 0" axis="0.58590513 -0.14669095 0.79699248" limited="true" range="-1.15 0.95" damping="0.05" armature="0.001" />
+          <joint name="rh_f1_cmc_flex" class="hand_palm" type="hinge" pos="0 0 0" axis="-1 5.9604652e-08 1.4901163e-08" limited="true" range="-0.65 1.15" damping="0.05" armature="0.001" />
+          <geom name="rh_f1_mc_col" class="hand_palm" fromto="-5.7742e-08 5.5879354e-08 4.0978193e-08 -5.5879354e-08 0.041000031 2.6077032e-08" size="0.0092" mass="0.026" contype="32" conaffinity="29" material="mat_rh" />
+          <body name="rh_f1_pp" pos="-2.6077032e-08 0.041000001 -3.7252903e-09" quat="0.98598593 -0.09320534 -0.037076555 -0.13330372">
+            <joint name="rh_f1_mcp_flex" class="hand_phalanx" type="hinge" pos="0 0 0" axis="-1 5.9604652e-08 2.1606687e-07" limited="true" range="-0.25 1.3" damping="0.035" armature="0.0006" />
+            <geom name="rh_f1_pp_col" class="hand_phalanx" fromto="-7.4505806e-09 2.8871e-08 4.8428774e-08 -2.9802322e-08 0.033040032 4.6566129e-08" size="0.0085" mass="0.016" contype="2" conaffinity="15" material="mat_rh" />
+            <body name="rh_f1_dp" pos="2.9802322e-08 0.033040002 1.6763806e-08" quat="0.9995501 -0.018249586 -0.0037634282 -0.023503596">
+              <joint name="rh_f1_ip_flex" class="hand_phalanx" type="hinge" pos="0 0 0" axis="-1 0 2.7939683e-07" limited="true" range="-0.2 1.45" damping="0.025" armature="0.0004" />
+              <geom name="rh_f1_dp_col" class="hand_phalanx" fromto="5.5879354e-09 5.1222742e-09 5.5879354e-09 1.3038516e-08 0.025960015 2.7939677e-09" size="0.008" mass="0.012" contype="2" conaffinity="15" material="mat_rh" />
+              <site name="rh_f1_distal" pos="5.5879354e-09 5.1222742e-09 5.5879354e-09" size="0.002" rgba="0.2 0.9 1 0.8" />
+              <site name="rh_f1_tip" pos="1.3038516e-08 0.025960015 2.7939677e-09" size="0.0025" rgba="1 0.85 0.2 0.8" />
+            </body>
+          </body>
+        </body>
+        <body name="rh_f2_pp" pos="-0.021049578 0.07427717 -0.00090405217" quat="0.9998973 -0.012816039 -8.2048071e-05 -0.006409239">
+          <joint name="rh_f2_mcp_abd" class="hand_phalanx" type="hinge" pos="0 0 0" axis="5.8207314e-11 -1.4901161e-08 -1" limited="true" range="-0.65 0.65" damping="0.035" armature="0.0007" />
+          <joint name="rh_f2_mcp_flex" class="hand_phalanx" type="hinge" pos="0 0 0" axis="-1 1.4954823e-08 1.5483234e-07" limited="true" range="-0.55 1.6" damping="0.035" armature="0.0007" />
+          <geom name="rh_f2_pp_col" class="hand_phalanx" fromto="-3.3003893e-09 0.0041399961 -6.4139039e-10 -2.5947577e-09 0.03450001 -5.8484056e-10" size="0.007458" mass="0.014" contype="2" conaffinity="15" material="mat_rh" />
+          <body name="rh_f2_mp" pos="-2.5947577e-09 0.03450001 -5.8484056e-10" quat="1 9.3132069e-10 -2.9103834e-11 -1.1621069e-08">
+            <joint name="rh_f2_pip_flex" class="hand_phalanx" type="hinge" pos="0 0 0" axis="-1 -8.2873131e-09 1.5489054e-07" limited="true" range="0 1.92" damping="0.025" armature="0.0005" />
+            <geom name="rh_f2_mp_col" class="hand_phalanx" fromto="0 0.0011249991 -4.137064e-10 0 0.022500006 -4.137064e-10" size="0.007062" mass="0.01" contype="2" conaffinity="15" material="mat_rh" />
+            <body name="rh_f2_dp" pos="0 0.022500006 -4.137064e-10" quat="1 4.1983077e-27 -3.4694461e-18 -1.6968029e-17">
+              <joint name="rh_f2_dip_flex" class="hand_phalanx" type="hinge" pos="0 0 0" axis="-1 -8.2873131e-09 1.5489054e-07" limited="true" range="-0.1 1.45" damping="0.018" armature="0.00035" />
+              <geom name="rh_f2_dp_col" class="hand_phalanx" fromto="0 0.00089999905 -4.137064e-10 0 0.018000005 -4.137064e-10" size="0.0066" mass="0.008" contype="2" conaffinity="15" material="mat_rh" />
+              <site name="rh_f2_distal" pos="0 -1.3073754e-09 -4.137064e-10" size="0.002" rgba="0.2 0.9 1 0.8" />
+              <site name="rh_f2_tip" pos="0 0.018000005 -4.137064e-10" size="0.0025" rgba="1 0.85 0.2 0.8" />
+            </body>
+          </body>
+        </body>
+        <body name="rh_f3_pp" pos="-1.1232935e-09 0.078032054 -3.0413503e-09" quat="0.9998973 -0.01281604 -8.2048224e-05 -0.0064092511">
+          <joint name="rh_f3_mcp_abd" class="hand_phalanx" type="hinge" pos="0 0 0" axis="5.8207689e-11 -1.3038516e-08 -1" limited="true" range="-0.55 0.55" damping="0.035" armature="0.0007" />
+          <joint name="rh_f3_mcp_flex" class="hand_phalanx" type="hinge" pos="0 0 0" axis="-1 -1.0207257e-08 1.5483234e-07" limited="true" range="-0.55 1.6" damping="0.035" armature="0.0007" />
+          <geom name="rh_f3_pp_col" class="hand_phalanx" fromto="2.5826807e-10 0.0045816079 -4.1526821e-10 1.9431112e-10 0.038180001 -2.9010444e-10" size="0.007684" mass="0.014" contype="2" conaffinity="15" material="mat_rh" />
+          <body name="rh_f3_mp" pos="1.9431112e-10 0.038180001 -2.9010444e-10" quat="1 1.862645e-09 -2.9103818e-11 9.5178621e-10">
+            <joint name="rh_f3_pip_flex" class="hand_phalanx" type="hinge" pos="0 0 0" axis="-1 -8.303684e-09 1.5489054e-07" limited="true" range="0 1.92" damping="0.025" armature="0.0005" />
+            <geom name="rh_f3_mp_col" class="hand_phalanx" fromto="0 0.0012449983 5.8875571e-11 0 0.024900002 5.8875571e-11" size="0.007276" mass="0.01" contype="2" conaffinity="15" material="mat_rh" />
+            <body name="rh_f3_dp" pos="0 0.024900002 5.8875571e-11" quat="1 8.3966324e-27 -3.4694461e-18 -1.6940818e-17">
+              <joint name="rh_f3_dip_flex" class="hand_phalanx" type="hinge" pos="0 0 0" axis="-1 -8.303684e-09 1.5489054e-07" limited="true" range="-0.1 1.45" damping="0.018" armature="0.00035" />
+              <geom name="rh_f3_dp_col" class="hand_phalanx" fromto="0 0.0009959999 5.8875571e-11 0 0.019920005 5.8875571e-11" size="0.0068" mass="0.008" contype="2" conaffinity="15" material="mat_rh" />
+              <site name="rh_f3_distal" pos="0 -1.1059529e-09 5.8875571e-11" size="0.002" rgba="0.2 0.9 1 0.8" />
+              <site name="rh_f3_tip" pos="0 0.019920005 5.8875571e-11" size="0.0025" rgba="1 0.85 0.2 0.8" />
+            </body>
+          </body>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+  <actuator>
+    <motor name="act_lh_wrist_tx" joint="lh_wrist_tx" ctrllimited="true" ctrlrange="-120 120" />
+    <motor name="act_lh_wrist_ty" joint="lh_wrist_ty" ctrllimited="true" ctrlrange="-120 120" />
+    <motor name="act_lh_wrist_tz" joint="lh_wrist_tz" ctrllimited="true" ctrlrange="-120 120" />
+    <motor name="act_lh_forearm_roll" joint="lh_forearm_roll" ctrllimited="true" ctrlrange="-10 10" />
+    <motor name="act_lh_wrist_pitch" joint="lh_wrist_pitch" ctrllimited="true" ctrlrange="-8 8" />
+    <motor name="act_lh_wrist_yaw" joint="lh_wrist_yaw" ctrllimited="true" ctrlrange="-8 8" />
+    <motor name="act_lh_cmc4_flex" joint="lh_cmc4_flex" ctrllimited="true" ctrlrange="-3 3" />
+    <motor name="act_lh_cmc5_flex" joint="lh_cmc5_flex" ctrllimited="true" ctrlrange="-3 3" />
+    <motor name="act_lh_f1_cmc_abd" joint="lh_f1_cmc_abd" ctrllimited="true" ctrlrange="-3.5 3.5" />
+    <motor name="act_lh_f1_cmc_flex" joint="lh_f1_cmc_flex" ctrllimited="true" ctrlrange="-3.5 3.5" />
+    <motor name="act_lh_f1_mcp_flex" joint="lh_f1_mcp_flex" ctrllimited="true" ctrlrange="-2.2 2.2" />
+    <motor name="act_lh_f1_ip_flex" joint="lh_f1_ip_flex" ctrllimited="true" ctrlrange="-1.6 1.6" />
+    <motor name="act_lh_f2_mcp_abd" joint="lh_f2_mcp_abd" ctrllimited="true" ctrlrange="-2.2 2.2" />
+    <motor name="act_lh_f2_mcp_flex" joint="lh_f2_mcp_flex" ctrllimited="true" ctrlrange="-2.4 2.4" />
+    <motor name="act_lh_f2_pip_flex" joint="lh_f2_pip_flex" ctrllimited="true" ctrlrange="-1.8 1.8" />
+    <motor name="act_lh_f2_dip_flex" joint="lh_f2_dip_flex" ctrllimited="true" ctrlrange="-1.2 1.2" />
+    <motor name="act_lh_f3_mcp_abd" joint="lh_f3_mcp_abd" ctrllimited="true" ctrlrange="-2.2 2.2" />
+    <motor name="act_lh_f3_mcp_flex" joint="lh_f3_mcp_flex" ctrllimited="true" ctrlrange="-2.4 2.4" />
+    <motor name="act_lh_f3_pip_flex" joint="lh_f3_pip_flex" ctrllimited="true" ctrlrange="-1.8 1.8" />
+    <motor name="act_lh_f3_dip_flex" joint="lh_f3_dip_flex" ctrllimited="true" ctrlrange="-1.2 1.2" />
+    <motor name="act_lh_f4_mcp_abd" joint="lh_f4_mcp_abd" ctrllimited="true" ctrlrange="-2.2 2.2" />
+    <motor name="act_lh_f4_mcp_flex" joint="lh_f4_mcp_flex" ctrllimited="true" ctrlrange="-2.4 2.4" />
+    <motor name="act_lh_f4_pip_flex" joint="lh_f4_pip_flex" ctrllimited="true" ctrlrange="-1.8 1.8" />
+    <motor name="act_lh_f4_dip_flex" joint="lh_f4_dip_flex" ctrllimited="true" ctrlrange="-1.2 1.2" />
+    <motor name="act_lh_f5_mcp_abd" joint="lh_f5_mcp_abd" ctrllimited="true" ctrlrange="-2.2 2.2" />
+    <motor name="act_lh_f5_mcp_flex" joint="lh_f5_mcp_flex" ctrllimited="true" ctrlrange="-2.4 2.4" />
+    <motor name="act_lh_f5_pip_flex" joint="lh_f5_pip_flex" ctrllimited="true" ctrlrange="-1.8 1.8" />
+    <motor name="act_lh_f5_dip_flex" joint="lh_f5_dip_flex" ctrllimited="true" ctrlrange="-1.2 1.2" />
+    <motor name="act_rh_wrist_tx" joint="rh_wrist_tx" ctrllimited="true" ctrlrange="-120 120" />
+    <motor name="act_rh_wrist_ty" joint="rh_wrist_ty" ctrllimited="true" ctrlrange="-120 120" />
+    <motor name="act_rh_wrist_tz" joint="rh_wrist_tz" ctrllimited="true" ctrlrange="-120 120" />
+    <motor name="act_rh_forearm_roll" joint="rh_forearm_roll" ctrllimited="true" ctrlrange="-10 10" />
+    <motor name="act_rh_wrist_pitch" joint="rh_wrist_pitch" ctrllimited="true" ctrlrange="-8 8" />
+    <motor name="act_rh_wrist_yaw" joint="rh_wrist_yaw" ctrllimited="true" ctrlrange="-8 8" />
+    <motor name="act_rh_cmc4_flex" joint="rh_cmc4_flex" ctrllimited="true" ctrlrange="-3 3" />
+    <motor name="act_rh_cmc5_flex" joint="rh_cmc5_flex" ctrllimited="true" ctrlrange="-3 3" />
+    <motor name="act_rh_f1_cmc_abd" joint="rh_f1_cmc_abd" ctrllimited="true" ctrlrange="-3.5 3.5" />
+    <motor name="act_rh_f1_cmc_flex" joint="rh_f1_cmc_flex" ctrllimited="true" ctrlrange="-3.5 3.5" />
+    <motor name="act_rh_f1_mcp_flex" joint="rh_f1_mcp_flex" ctrllimited="true" ctrlrange="-2.2 2.2" />
+    <motor name="act_rh_f1_ip_flex" joint="rh_f1_ip_flex" ctrllimited="true" ctrlrange="-1.6 1.6" />
+    <motor name="act_rh_f2_mcp_abd" joint="rh_f2_mcp_abd" ctrllimited="true" ctrlrange="-2.2 2.2" />
+    <motor name="act_rh_f2_mcp_flex" joint="rh_f2_mcp_flex" ctrllimited="true" ctrlrange="-2.4 2.4" />
+    <motor name="act_rh_f2_pip_flex" joint="rh_f2_pip_flex" ctrllimited="true" ctrlrange="-1.8 1.8" />
+    <motor name="act_rh_f2_dip_flex" joint="rh_f2_dip_flex" ctrllimited="true" ctrlrange="-1.2 1.2" />
+    <motor name="act_rh_f3_mcp_abd" joint="rh_f3_mcp_abd" ctrllimited="true" ctrlrange="-2.2 2.2" />
+    <motor name="act_rh_f3_mcp_flex" joint="rh_f3_mcp_flex" ctrllimited="true" ctrlrange="-2.4 2.4" />
+    <motor name="act_rh_f3_pip_flex" joint="rh_f3_pip_flex" ctrllimited="true" ctrlrange="-1.8 1.8" />
+    <motor name="act_rh_f3_dip_flex" joint="rh_f3_dip_flex" ctrllimited="true" ctrlrange="-1.2 1.2" />
+    <motor name="act_rh_f4_mcp_abd" joint="rh_f4_mcp_abd" ctrllimited="true" ctrlrange="-2.2 2.2" />
+    <motor name="act_rh_f4_mcp_flex" joint="rh_f4_mcp_flex" ctrllimited="true" ctrlrange="-2.4 2.4" />
+    <motor name="act_rh_f4_pip_flex" joint="rh_f4_pip_flex" ctrllimited="true" ctrlrange="-1.8 1.8" />
+    <motor name="act_rh_f4_dip_flex" joint="rh_f4_dip_flex" ctrllimited="true" ctrlrange="-1.2 1.2" />
+    <motor name="act_rh_f5_mcp_abd" joint="rh_f5_mcp_abd" ctrllimited="true" ctrlrange="-2.2 2.2" />
+    <motor name="act_rh_f5_mcp_flex" joint="rh_f5_mcp_flex" ctrllimited="true" ctrlrange="-2.4 2.4" />
+    <motor name="act_rh_f5_pip_flex" joint="rh_f5_pip_flex" ctrllimited="true" ctrlrange="-1.8 1.8" />
+    <motor name="act_rh_f5_dip_flex" joint="rh_f5_dip_flex" ctrllimited="true" ctrlrange="-1.2 1.2" />
+  </actuator>
+</mujoco>

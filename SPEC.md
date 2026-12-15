@@ -4,7 +4,7 @@
 >
 > **前置基准文档**：
 > - 领域词汇表：[GLOSSARY.md](./GLOSSARY.md)
-> - 架构决策记录：[ADR-0001 双手88键时间轴工作室](./docs/adr/0001-dual-hand-88key-timeline-studio.md)、[ADR-0002 交互练琴（节拍器/MIDI/等待模式/A-B循环）](./docs/adr/0002-interactive-practice-midi-waiting-loop.md)、[ADR-0004 触键与踏板](./docs/adr/0004-key-contact-and-pedal-sustain.md)、[ADR-0005 双手骨骼与琴键物理模拟](./docs/adr/0005-simulate-hands-and-keys.md)
+> - 架构决策记录：[ADR-0001 双手88键时间轴工作室](./docs/adr/0001-dual-hand-88key-timeline-studio.md)、[ADR-0002 交互练琴（节拍器/MIDI/等待模式/A-B循环）](./docs/adr/0002-interactive-practice-midi-waiting-loop.md)、[ADR-0004 触键与踏板](./docs/adr/0004-key-contact-and-pedal-sustain.md)、[ADR-0005 双手骨骼与琴键物理模拟（已由 ADR-0006 取代）](./docs/adr/0005-simulate-hands-and-keys.md)、[ADR-0006 MuJoCo 后端物理与 Blender 手型资产](./docs/adr/0006-mujoco-backend-and-blender-hand-assets.md)
 > - 回归测试样本集：[test-corpus/README.md](./test-corpus/README.md)（含真实样本 [05-realworld-wuchang.musicxml](./test-corpus/05-realworld-wuchang.musicxml)）
 > - 练习界面参考 [PC](./docs/screenshots/practice.png)、[iPad](./docs/screenshots/practice-ipad.png) 和 [半透明手型与实拍对照](./docs/fingering/preview.html)
 
@@ -315,8 +315,8 @@ export interface ScoreTimelineMetadata {
      - **速度控制**：快捷倍率档位（`0.25x / 0.5x / 0.6x / 0.75x / 0.9x / 1.0x / 1.25x / 1.5x`）、`-/+` 步进微调，以及可点击直接输入目标 BPM 的 `倍速 × ♩=BPM` 读数按钮；
      - **练琴核心开关**：`节拍器`（附带当前拍点视觉闪烁指示）、`等待模式`、`A-B 循环`。
 4. **底部全宽 88 键物理键盘与连续双手模拟（`UnifiedPiano88`）**：
-   - 双手共用 88 键。保留靛蓝左手、青绿右手的琴键高亮和上方双层 `Hand Position` / `Transition Cue` 通道。俯视图内双手始终半透明，交叠时统一应用透明度。指号独立置顶，键缝、音名和琴键反馈保持可见，手型不拦截点击。
-   - **正式实现要求**　依照 [ADR 0005](docs/adr/0005-simulate-hands-and-keys.md)，完整模拟双手三维骨骼与 88 键之间的物理作用，按 `scoreSec` 显示连续的 `Hand Posture`。二维插图、关键帧插值或单独的逆运动学均不足以通过第 7.5 节验收。
+   - 双手共用 88 键。保留靛蓝左手、青绿右手的琴键高亮和上方双层 `Hand Position` / `Transition Cue` 通道。俯视图使用 Three.js 单一正交相机加载来自同一 Blender `.blend` 源导出的标准 `M` 手型 `.glb` 资产，双手先离屏合成再统一按约 46% 透明度叠加到键盘上方，仅提供双色半透明模式（无自然肤色模式）。指号独立置顶，键缝、音名和琴键反馈保持可见，手型不拦截点击。
+   - **正式实现要求**　依照 [ADR 0006](docs/adr/0006-mujoco-backend-and-blender-hand-assets.md)，由本地 Python MuJoCo 物理后端经同源 HTTPS `/api/physics` 代理接收 `Key Contact` 并模拟标准 `M` 手型三维骨骼（每手 28 自由度）与 88 键之间的物理作用，前端通过抽象手部仿真接口按 `scoreSec` 显示连续的 `Hand Posture`。当本地后端不可达时，前端干净降级为目标琴键高亮、指号与下一步预告；当求解器选用 `S` 或 `L` 档 `Hand Span Profile` 时，键盘状态条明确标示「手模按标准 M 手型模拟」。
    - 接入练琴扩展：在 `Practice Mode` 下对伴奏手视觉降噪突出当前练习手；`Waiting Mode` 下高亮当前待弹目标键并支持**错音红色警示键**与 **MIDI 实时按键按下反馈**；支持点击琴键或电脑键盘快捷键触发虚拟 MIDI `NoteOn`/`NoteOff` 以便无琴测试。
 
 ---
@@ -396,9 +396,9 @@ export interface ScoreTimelineMetadata {
 
 ### 7.5 双手骨骼与琴键物理模拟验收
 
-[当前实现与回归数据](docs/fingering/README.md#正式版回归数据)列出已验证的片段、仿真回退和未通过项。
+[当前实现与回归数据](docs/fingering/README.md#正式版回归数据)列出已验证的片段、仿真回退和未通过项，目标架构边界见 [ADR 0006](docs/adr/0006-mujoco-backend-and-blender-hand-assets.md)。
 
-1. **双手骨骼**　S/M/L 各档均覆盖前臂、腕、掌和十指的关节链。逐物理步检查三维骨长、关节轴和活动范围。验证拇指对掌、穿指、跨指和双手交叉，禁止拉长指骨、反折关节或穿透其他手指来够键。
-2. **受力与触键**　记录关节力矩、接触力、按键深度与回弹。控制相同起始姿态和驱动力矩，改变琴键回弹刚度应改变键程或回弹轨迹。移除手指施力后琴键自行复位。黑白键具有各自的高度、形状和行程，悬空手指不得误压邻键。
-3. **演奏时序**　将仿真实际压下与释放的键、手指、时刻和顺序逐项对照 [Key Contact](docs/adr/0004-key-contact-and-pedal-sustain.md)。覆盖黑键八度、保持音加和弦、同键无声换指、同音重奏、踏板余音和有序琶音。对可演奏的验收片段要求零漏键、零错键、零额外击键，时间误差在一个物理步内。不能通过直接改写键深或指尖坐标让测试通过。
-4. **连续性与可读性**　同一段落用不同显示帧率、暂停续播、拖动和循环回放，核对同一谱面时刻的触键和姿态。检查全景、放大、窄屏及双手交叠下的键缝、音名、指号和点击。隐藏练习目标时同步隐藏手型。仿真失败的帧须明确标记，不能计为通过，也不能改变谱面、音频或指法。
+1. **标准 `M` 手型骨骼与资产对齐**　覆盖来自单一 Apache-2.0 兼容 Blender `.blend` 源的标准 `M` 手型（每手 28 自由度，包含前臂旋前与旋后、腕部俯仰偏航、CMC4/CMC5 掌弓、拇指 CMC1 鞍状关节、其余四指 MCP/PIP/DIP 与胶囊碰撞体）。自动校验 `.glb` 骨骼与 MuJoCo MJCF 静息几何偏差不超过 0.5 mm，逐物理步检查定长骨段、关节轴和活动范围，验证拇指对掌、穿指、跨指和双手交叉，禁止拉长指骨、反折关节或穿透其他手指来够键；不再要求浏览器端模拟 `S`/`L` 手型或自然肤色模式。
+2. **MuJoCo 受力与触键**　在无头 Python MuJoCo 后端记录关节力矩、接触力、按键深度与回弹。控制相同起始姿态和驱动力矩，改变琴键回弹刚度应可观测地改变键程或回弹轨迹。移除手指施力后琴键自行复位。黑白键具有各自的高度、前宽后窄几何与行程（白键 10 mm，黑键 8 mm），悬空手指不得误压邻键。
+3. **演奏时序与独立校验**　将 MuJoCo 仿真实际压下与释放的键、手指、时刻和顺序逐项对照 [Key Contact](docs/adr/0004-key-contact-and-pedal-sustain.md)。覆盖黑键八度、保持音加和弦、同键无声换指、同音重奏、踏板余音和有序琶音，无明确顺序的超八度琶音按不可模拟标记仅示目标键。对可演奏的验收片段要求零漏键、零错键、零额外击键，时间误差在一个物理步内。不能通过直接改写键深或指尖坐标让测试通过。
+4. **正交叠层连续性、可读性与无后端降级**　同一段落用不同显示帧率、0.25x 至 1.5x 变速、暂停续播、拖动和循环回放，核对同一谱面时刻的触键和姿态。检查 Three.js 单一正交俯视双色半透明叠层（约 46% 统一透明度、先离屏合成再叠加、无自然肤色模式）在全景、放大、窄屏及双手交叠下的键缝、音名、指号和点击；隐藏练习目标时同步隐藏手型；后端缺失或不可达时无报错降级为目标键位、指号与下一步预告；求解器处于 `S` 或 `L` 档时明确显示「手模按标准 M 手型模拟」；仿真失败的帧须明确标记并隐藏受影响手型，不能计为通过，也不能改变谱面、音频或指法。

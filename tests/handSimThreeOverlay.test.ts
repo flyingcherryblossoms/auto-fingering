@@ -1,0 +1,474 @@
+// @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { JSDOM } from "jsdom";
+import { createElement } from "react";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { renderToStaticMarkup } from "react-dom/server";
+import * as THREE from "three";
+import { describe, expect, it, vi } from "vitest";
+import { buildHandPostureIndex } from "../src/components/handPostureModel";
+import { UnifiedPiano88 } from "../src/components/UnifiedPiano88";
+import { DEFAULT_HAND_SPAN_PROFILE } from "../src/domain/types";
+import { BackendHandSimulationProvider } from "../src/handSim/backendProvider";
+import { HandSimClient } from "../src/handSim/client";
+import {
+  HAND_SIM_KEY_COUNT,
+  HAND_SIM_PROTOCOL_VERSION,
+  M_HAND_JOINT_NAMES,
+  PIANO_PX_TO_MM,
+  computeKeyContactsHash,
+  extractKeyContacts,
+  keyXMm,
+  type HandSimFrame,
+  type HandSimHandState,
+  type HandSimResponse,
+} from "../src/handSim/protocol";
+import {
+  HAND_OVERLAY_COLORS,
+  HAND_OVERLAY_UNIFIED_OPACITY,
+  applyHandSimPoseToBones,
+  computeOrthographicBounds,
+  createOffscreenCompositeMaterial,
+  indexSkeletonBones,
+  parseHandManifest,
+} from "../src/handSim/ThreeHandOverlay";
+import { parseMusicXml } from "../src/musicxml/parser";
+import { solveFingering } from "../src/solver/solveFingering";
+
+function buildTestScore() {
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<score-partwise version="4.0">
+  <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes>
+        <divisions>1</divisions>
+        <staves>2</staves>
+        <clef number="1"><sign>G</sign><line>2</line></clef>
+        <clef number="2"><sign>F</sign><line>4</line></clef>
+      </attributes>
+      <direction><sound tempo="60"/></direction>
+      <note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><staff>1</staff></note>
+      <note><pitch><step>E</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><staff>1</staff></note>
+      <backup><duration>2</duration></backup>
+      <note><pitch><step>C</step><octave>3</octave></pitch><duration>2</duration><voice>2</voice><staff>2</staff></note>
+    </measure>
+  </part>
+</score-partwise>`;
+  const scoreDoc = parseMusicXml(xml, { DOMParser });
+  const solveResult = solveFingering(scoreDoc.onsetSlices, DEFAULT_HAND_SPAN_PROFILE);
+  const postureIndex = buildHandPostureIndex(scoreDoc, solveResult, DEFAULT_HAND_SPAN_PROFILE);
+  return { scoreDoc, solveResult, postureIndex };
+}
+
+function makeHandState(
+  xMm: number,
+  jointAnglesOverride: Partial<Record<number, number>> = {}
+): HandSimHandState {
+  const jointAngles = Array.from({ length: M_HAND_JOINT_NAMES.length }, (_, i) => {
+    if (i === 0) return xMm;
+    if (i === 1) return 210;
+    if (i === 2) return 42;
+    return jointAnglesOverride[i] ?? 0;
+  });
+  return {
+    jointAngles,
+    tipPositionsMm: [
+      [xMm - 30, 145, 0],
+      [xMm - 10, 125, 0],
+      [xMm + 10, 115, 0],
+      [xMm + 30, 123, 0],
+      [xMm + 50, 138, 0],
+    ],
+    wristMm: [xMm, 210, 42],
+    hidden: false,
+    timingDeviation: false,
+    unorderedArpeggio: false,
+    reasons: [],
+    maxOverlapMm: 0,
+  };
+}
+
+describe("ThreeHandOverlay math, posing, and backend provider", () => {
+  it("synchronizes orthographic camera frustum 1:1 with SVG viewBox across panoramic and zoomed modes", () => {
+    const panoramic = computeOrthographicBounds(-16, 260);
+    expect(panoramic.left).toBe(0);
+    expect(panoramic.right).toBeCloseTo(1.222, 6);
+    expect(panoramic.top).toBeCloseTo((16 * PIANO_PX_TO_MM) / 1000, 7);
+    expect(panoramic.bottom).toBeCloseTo((-244 * PIANO_PX_TO_MM) / 1000, 7);
+    expect(panoramic.fadeEndSvgMm).toBeCloseTo(244 * PIANO_PX_TO_MM, 6);
+
+    const overhead = computeOrthographicBounds(-62, 226);
+    expect(overhead.top).toBeCloseTo((62 * PIANO_PX_TO_MM) / 1000, 7);
+    expect(overhead.bottom).toBeCloseTo((-164 * PIANO_PX_TO_MM) / 1000, 7);
+
+    const zoomed = computeOrthographicBounds(16, 228);
+    expect(zoomed.topSvgMm).toBeCloseTo(16 * PIANO_PX_TO_MM, 6);
+    expect(zoomed.bottomSvgMm).toBeCloseTo(244 * PIANO_PX_TO_MM, 6);
+  });
+
+  it("applies manifest bone axes and jointAngles cleanly and creates offscreen composite shader", () => {
+    const lhRoot = new THREE.Group();
+    const forearm = new THREE.Bone();
+    forearm.name = "lh_forearm";
+    const palm = new THREE.Bone();
+    palm.name = "lh_palm";
+    palm.position.set(0, 0, -0.05);
+    const f2pp = new THREE.Bone();
+    f2pp.name = "lh_f2_pp";
+    forearm.add(palm);
+    palm.add(f2pp);
+    lhRoot.add(forearm);
+
+    const boneMap = indexSkeletonBones(lhRoot);
+    const manifest = parseHandManifest({
+      upAxis: "Y",
+      composeMode: "post",
+      hands: {
+        LH: {
+          rootBone: "lh_forearm",
+          dofs: [
+            { index: 0, name: "wrist_tx", bone: "lh_forearm", kind: "translation", gltfAxis: [1, 0, 0], refValueM: 0, composeOrder: 0 },
+            { index: 1, name: "wrist_ty", bone: "lh_forearm", kind: "translation", gltfAxis: [0, 0, 1], refValueM: 0, composeOrder: 1 },
+            { index: 2, name: "wrist_tz", bone: "lh_forearm", kind: "translation", gltfAxis: [0, 1, 0], refValueM: 0, composeOrder: 2 },
+            { index: 3, name: "forearm_roll", bone: "lh_forearm", kind: "rotation", gltfAxis: [0, 0, 1], refValueM: 0, composeOrder: 3 },
+            { index: 13, name: "f2_mcp_flex", bone: "lh_f2_pp", kind: "rotation", gltfAxis: [1, 0, 0], refValueM: 0, composeOrder: 0 },
+          ],
+        },
+      },
+    });
+
+    const posed = makeHandState(420, { 3: 0.4, 13: 0.8 });
+    applyHandSimPoseToBones("LH", posed, boneMap, manifest);
+
+    expect(forearm.position.x).toBeCloseTo(0.42, 6);
+    expect(forearm.position.y).toBeCloseTo(0.042, 6);
+    expect(forearm.position.z).toBeCloseTo(0.21, 6);
+    const forearmEuler = new THREE.Euler().setFromQuaternion(forearm.quaternion);
+    expect(forearmEuler.z).toBeCloseTo(0.4, 5);
+    const f2Euler = new THREE.Euler().setFromQuaternion(f2pp.quaternion);
+    expect(f2Euler.x).toBeCloseTo(0.8, 5);
+
+    // Zero angles restore rest transforms cleanly
+    applyHandSimPoseToBones("LH", makeHandState(0), boneMap, manifest);
+    expect(f2pp.quaternion.angleTo(new THREE.Quaternion())).toBeCloseTo(0, 6);
+
+    // Real hand-manifest.json parses and poses canonical bones accurately in world space
+    const realRaw = JSON.parse(readFileSync("public/assets/hands/hand-manifest.json", "utf8"));
+    const realManifest = parseHandManifest(realRaw);
+    expect(realManifest.hands.LH.dofs).toHaveLength(28);
+    expect(realManifest.hands.RH.dofs).toHaveLength(28);
+
+    const realScene = new THREE.Group();
+    const realBones = new Map<string, THREE.Bone>();
+    for (const [bname, binfo] of Object.entries(realRaw.hands.LH.bones as Record<string, { parent: string | null; restPosition: [number, number, number]; restQuaternionXYZW: [number, number, number, number] }>)) {
+      const b = new THREE.Bone();
+      b.name = bname;
+      b.position.set(...binfo.restPosition);
+      b.quaternion.set(...binfo.restQuaternionXYZW);
+      realBones.set(bname, b);
+    }
+    for (const [bname, binfo] of Object.entries(realRaw.hands.LH.bones as Record<string, { parent: string | null }>)) {
+      if (binfo.parent) realBones.get(binfo.parent)!.add(realBones.get(bname)!);
+      else realScene.add(realBones.get(bname)!);
+    }
+    const realMap = indexSkeletonBones(realScene);
+    const posedReal = makeHandState(510, { 3: 0.25, 4: 0.15, 13: 0.55 });
+    applyHandSimPoseToBones("LH", posedReal, realMap, realManifest);
+    realScene.updateMatrixWorld(true);
+    const wristWorld = new THREE.Vector3();
+    realBones.get("lh_palm")!.getWorldPosition(wristWorld);
+    expect(wristWorld.x).toBeCloseTo(0.51, 5);
+    expect(wristWorld.y).toBeCloseTo(0.042, 5);
+    expect(wristWorld.z).toBeCloseTo(0.21, 5);
+
+    // Offscreen compositor enforces unified 0.46 opacity & NoBlending pass-through
+    const mat = createOffscreenCompositeMaterial(null, computeOrthographicBounds(-16, 260));
+    expect(mat.uniforms.uUnifiedOpacity.value).toBe(HAND_OVERLAY_UNIFIED_OPACITY);
+    expect(mat.blending).toBe(THREE.NoBlending);
+    expect(HAND_OVERLAY_COLORS).toEqual({ LH: "#5145bf", RH: "#007765" });
+    mat.dispose();
+  });
+
+  it("interpolates BackendHandSimulationProvider frames, caches by hash, and degrades on 503", async () => {
+    const { postureIndex } = buildTestScore();
+    const contacts = extractKeyContacts(postureIndex);
+    const contactsHash = computeKeyContactsHash(contacts);
+
+    const frame0: HandSimFrame = {
+      timeSec: 0,
+      hands: { LH: makeHandState(300), RH: makeHandState(600) },
+      keyDepthsMm: Array.from({ length: HAND_SIM_KEY_COUNT }, () => 0),
+    };
+    const frame1: HandSimFrame = {
+      timeSec: 0.2,
+      hands: { LH: makeHandState(340), RH: makeHandState(640, { 13: 0.6 }) },
+      keyDepthsMm: Array.from({ length: HAND_SIM_KEY_COUNT }, (_, i) => (i === 60 - 21 ? 8 : 0)),
+    };
+
+    const calls: string[] = [];
+    const okResponse: HandSimResponse = {
+      protocolVersion: HAND_SIM_PROTOCOL_VERSION,
+      contactsHash,
+      handModel: "M",
+      sampleRateHz: 60,
+      windowStartSec: 0,
+      windowEndSec: 2,
+      frames: [frame0, frame1],
+      complete: true,
+    };
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      calls.push(url);
+      if (url === "/api/physics/health") {
+        return new Response(
+          JSON.stringify({ status: "ok", protocolVersion: 1, handModel: "M" }),
+          { status: 200 }
+        );
+      }
+      if (url === "/api/physics/simulate") {
+        return new Response(JSON.stringify(okResponse), { status: 200 });
+      }
+      return new Response("not found", { status: 404 });
+    });
+
+    const provider = new BackendHandSimulationProvider({
+      client: new HandSimClient({ fetchFn: fetchMock }),
+    });
+
+    await provider.syncPostureIndex(postureIndex, "M");
+    expect(provider.status).toBe("ready");
+    expect(calls).toEqual(["/api/physics/health", "/api/physics/simulate"]);
+
+    const mid = provider.getFrameAt(0.1)!;
+    expect(mid.hands.RH.jointAngles[0]).toBeCloseTo(620, 5);
+    expect(mid.hands.RH.jointAngles[13]).toBeCloseTo(0.3, 5);
+    expect(mid.keyDepthsMm[60 - 21]).toBeCloseTo(4, 5);
+
+    // Practice frame falls back inside [onsetSec, targetSec] when targetSec itself is invalid
+    const practiceProvider = new BackendHandSimulationProvider({
+      client: new HandSimClient({
+        fetchFn: vi.fn(async (input: RequestInfo | URL) => {
+          const url = String(input);
+          if (url === "/api/physics/health") {
+            return new Response(JSON.stringify({ status: "ok", protocolVersion: 1 }), {
+              status: 200,
+            });
+          }
+          return new Response(
+            JSON.stringify({
+              protocolVersion: 1,
+              contactsHash,
+              handModel: "M",
+              sampleRateHz: 60,
+              windowStartSec: 0,
+              windowEndSec: 1,
+              frames: [
+                {
+                  timeSec: 0.01,
+                  hands: { LH: makeHandState(300), RH: makeHandState(600) },
+                  keyDepthsMm: Array.from({ length: HAND_SIM_KEY_COUNT }, () => 7),
+                },
+                {
+                  timeSec: 0.04,
+                  hands: {
+                    LH: makeHandState(300),
+                    RH: { ...makeHandState(600), hidden: true, reasons: ["missing-contact"] },
+                  },
+                  keyDepthsMm: Array.from({ length: HAND_SIM_KEY_COUNT }, () => 0),
+                },
+              ],
+              complete: true,
+            }),
+            { status: 200 }
+          );
+        }),
+      }),
+    });
+    await practiceProvider.syncPostureIndex(postureIndex, "M");
+    const practice = practiceProvider.getPracticeFrame(0, 0.5);
+    expect(practice?.timeSec).toBeCloseTo(0.01, 5);
+    expect(practice?.hands.RH.hidden).toBe(false);
+    practiceProvider.dispose();
+
+    // Repeat sync with identical Key Contacts hits in-memory hash cache
+    await provider.syncPostureIndex(postureIndex, "M");
+    expect(calls).toHaveLength(2);
+
+    // Stale request cancellation aborts prior pending simulation without applying stale frames
+    const slowHolder: { resolve?: (res: Response) => void } = {};
+    let markSimulateStarted!: () => void;
+    const simulateStarted = new Promise<void>((resolve) => {
+      markSimulateStarted = resolve;
+    });
+    const abortedSignals: boolean[] = [];
+    const slowFetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === "/api/physics/health") {
+        return Promise.resolve(
+          new Response(JSON.stringify({ status: "ok", protocolVersion: 1 }), { status: 200 })
+        );
+      }
+      return new Promise<Response>((resolve) => {
+        init?.signal?.addEventListener("abort", () => {
+          abortedSignals.push(true);
+        });
+        slowHolder.resolve = resolve;
+        markSimulateStarted();
+      });
+    });
+    const staleProvider = new BackendHandSimulationProvider({
+      client: new HandSimClient({ fetchFn: slowFetch }),
+    });
+    const p1 = staleProvider.syncPostureIndex(postureIndex, "M");
+    await simulateStarted;
+    const p2 = staleProvider.syncPostureIndex(null);
+    slowHolder.resolve?.(new Response(JSON.stringify(okResponse), { status: 200 }));
+    await Promise.all([p1, p2]);
+    expect(abortedSignals.length).toBeGreaterThanOrEqual(1);
+    expect(staleProvider.status).toBe("unavailable");
+    staleProvider.dispose();
+
+    // Offline 503 response degrades gracefully to status = "unavailable"
+    const offlineProvider = new BackendHandSimulationProvider({
+      client: new HandSimClient({
+        fetchFn: vi.fn(async () => new Response('{"status":"unavailable"}', { status: 503 })),
+      }),
+    });
+    await offlineProvider.syncPostureIndex(postureIndex, "M");
+    expect(offlineProvider.status).toBe("unavailable");
+    expect(offlineProvider.getFrameAt(0.1)).toBeNull();
+    provider.dispose();
+    offlineProvider.dispose();
+  });
+
+  it("mounts ThreeHandOverlay between clickable SVG keys and FingerLabels, hides on scaffolding, and handles S/L notice", async () => {
+    const { scoreDoc, solveResult, postureIndex } = buildTestScore();
+    const contactsHash = computeKeyContactsHash(extractKeyContacts(postureIndex));
+    const rhX = keyXMm(60);
+
+    const frame: HandSimFrame = {
+      timeSec: 0.04,
+      hands: {
+        LH: makeHandState(keyXMm(48)),
+        RH: makeHandState(rhX),
+      },
+      keyDepthsMm: Array.from({ length: HAND_SIM_KEY_COUNT }, (_, i) => (i === 60 - 21 ? 9 : 0)),
+    };
+
+    const provider = new BackendHandSimulationProvider({
+      client: new HandSimClient({
+        fetchFn: vi.fn(async (input: RequestInfo | URL) => {
+          const url = String(input);
+          if (url === "/api/physics/health") {
+            return new Response(JSON.stringify({ status: "ok", protocolVersion: 1 }), {
+              status: 200,
+            });
+          }
+          return new Response(
+            JSON.stringify({
+              protocolVersion: 1,
+              contactsHash,
+              handModel: "M",
+              sampleRateHz: 60,
+              windowStartSec: 0,
+              windowEndSec: 2,
+              frames: [frame],
+              complete: true,
+            }),
+            { status: 200 }
+          );
+        }),
+      }),
+    });
+    await provider.syncPostureIndex(postureIndex, "L");
+
+    const auditioned: number[] = [];
+    const prevAct = (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT;
+    (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    try {
+      await act(async () => {
+        root.render(
+          createElement(UnifiedPiano88, {
+            scoreDoc,
+            solveResult,
+            selectedSliceId: scoreDoc.onsetSlices[0].sliceId,
+            handSpanProfile: { ...DEFAULT_HAND_SPAN_PROFILE, preset: "L" },
+            simulationProvider: provider,
+            onAuditionMidi: (midi) => auditioned.push(midi),
+          })
+        );
+      });
+
+      const canvas = container.querySelector('[data-testid="three-hand-canvas"]')!;
+      expect(canvas).not.toBeNull();
+      expect(canvas.getAttribute("data-simulation-status")).toBe("ready");
+      expect(canvas.className).toContain("pointer-events-none");
+      expect(container.querySelector('[data-testid="m-hand-profile-notice"]')?.textContent).toContain(
+        "手模按标准 M 手型模拟"
+      );
+      expect(container.querySelector(".keyboard-toolbar")?.textContent).not.toContain("自然肤色");
+
+      // Layer 3 SVG stays after canvas in DOM order so FingerLabels paint on top
+      const stageChildren = [...container.querySelector(".piano-stage")!.children];
+      const canvasIdx = stageChildren.findIndex(
+        (el) => el.getAttribute("data-testid") === "three-hand-canvas"
+      );
+      const topSvgIdx = stageChildren.findIndex(
+        (el) => el.tagName.toLowerCase() === "svg" && el.querySelector('[data-layer="finger-labels"]')
+      );
+      expect(canvasIdx).toBeGreaterThan(0);
+      expect(topSvgIdx).toBeGreaterThan(canvasIdx);
+
+      // Clicking a key still reaches Layer 1 SVG key handlers
+      await act(async () => {
+        container
+          .querySelector('[data-testid="piano-key-60"]')!
+          .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+      expect(auditioned).toEqual([60]);
+
+      // Hiding targets unmounts 3D hand canvas and simulation layer
+      await act(async () => {
+        root.render(
+          createElement(UnifiedPiano88, {
+            scoreDoc,
+            solveResult,
+            selectedSliceId: scoreDoc.onsetSlices[0].sliceId,
+            handSpanProfile: { ...DEFAULT_HAND_SPAN_PROFILE, preset: "L" },
+            simulationProvider: provider,
+            scaffoldingHideTargets: true,
+          })
+        );
+      });
+      expect(container.querySelector('[data-testid="three-hand-canvas"]')).toBeNull();
+      expect(container.querySelector('[data-layer="hand-posture-simulation"]')).toBeNull();
+
+      await act(async () => {
+        root.unmount();
+      });
+    } finally {
+      container.remove();
+      (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = prevAct;
+      provider.dispose();
+    }
+
+    // M preset does not display the S/L M-hand profile notice
+    const mHtml = renderToStaticMarkup(
+      createElement(UnifiedPiano88, {
+        scoreDoc,
+        solveResult,
+        selectedSliceId: scoreDoc.onsetSlices[0].sliceId,
+        handSpanProfile: DEFAULT_HAND_SPAN_PROFILE,
+        simulationProvider: provider,
+      })
+    );
+    expect(new JSDOM(mHtml).window.document.querySelector('[data-testid="m-hand-profile-notice"]')).toBeNull();
+  });
+});

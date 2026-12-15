@@ -1,0 +1,5716 @@
+{
+  "version": 1,
+  "handModel": "M",
+  "units": {
+    "assets": "m",
+    "protocolTranslation": "mm",
+    "protocolAngle": "rad"
+  },
+  "coordinateFrame": {
+    "mujoco": "Z-up right-handed: +X A0->C8, +Y toward fallboard (y_mj = -y_svg_mm/1000), +Z up from white key top",
+    "gltf": "Y-up right-handed: +X A0->C8, +Y up (z_mj), +Z toward pianist (-y_mj = +y_svg_mm/1000)"
+  },
+  "piano": {
+    "minMidi": 21,
+    "maxMidi": 108,
+    "whiteKeyWidthM": 0.0235,
+    "pianoWidthM": 1.222,
+    "fallboardRearYM": -0.01958333333333333,
+    "blackKeyFrontYM": -0.1175,
+    "whiteKeyFrontYM": -0.158625,
+    "whiteKeyTopZM": 0.0,
+    "whiteKeyTravelM": 0.01,
+    "blackKeyTopZM": 0.012,
+    "blackKeyTravelM": 0.008
+  },
+  "jointNames": [
+    "wrist_tx",
+    "wrist_ty",
+    "wrist_tz",
+    "forearm_roll",
+    "wrist_pitch",
+    "wrist_yaw",
+    "cmc4_flex",
+    "cmc5_flex",
+    "f1_cmc_abd",
+    "f1_cmc_flex",
+    "f1_mcp_flex",
+    "f1_ip_flex",
+    "f2_mcp_abd",
+    "f2_mcp_flex",
+    "f2_pip_flex",
+    "f2_dip_flex",
+    "f3_mcp_abd",
+    "f3_mcp_flex",
+    "f3_pip_flex",
+    "f3_dip_flex",
+    "f4_mcp_abd",
+    "f4_mcp_flex",
+    "f4_pip_flex",
+    "f4_dip_flex",
+    "f5_mcp_abd",
+    "f5_mcp_flex",
+    "f5_pip_flex",
+    "f5_dip_flex"
+  ],
+  "boneSuffixes": [
+    "forearm",
+    "palm",
+    "cmc4",
+    "cmc5",
+    "f1_mc",
+    "f1_pp",
+    "f1_dp",
+    "f2_pp",
+    "f2_mp",
+    "f2_dp",
+    "f3_pp",
+    "f3_mp",
+    "f3_dp",
+    "f4_pp",
+    "f4_mp",
+    "f4_dp",
+    "f5_pp",
+    "f5_mp",
+    "f5_dp"
+  ],
+  "proportionsMm": {
+    "metacarpal1LengthMm": 41.0,
+    "baseFingerLengthMm": {
+      "1": 59.0,
+      "2": 75.0,
+      "3": 83.0,
+      "4": 78.0,
+      "5": 64.0
+    },
+    "padRadiusMm": {
+      "1": 8.0,
+      "2": 6.6,
+      "3": 6.8,
+      "4": 6.4,
+      "5": 5.7
+    }
+  },
+  "hands": {
+    "LH": {
+      "glbPath": "/assets/hands/hand-left.glb",
+      "armatureName": "LH_Armature",
+      "meshName": "LH_Mesh",
+      "colorHex": "#5145bf",
+      "restWristWorldMjM": [
+        0.3499999940395355,
+        -0.2199999988079071,
+        0.054999999701976776
+      ],
+      "restWristProtocolMm": [
+        349.9999940395355,
+        219.9999988079071,
+        54.999999701976776
+      ],
+      "quaternionOrder": "local_right_multiply_in_dof_order",
+      "boneSuffixes": [
+        "forearm",
+        "palm",
+        "cmc4",
+        "cmc5",
+        "f1_mc",
+        "f1_pp",
+        "f1_dp",
+        "f2_pp",
+        "f2_mp",
+        "f2_dp",
+        "f3_pp",
+        "f3_mp",
+        "f3_dp",
+        "f4_pp",
+        "f4_mp",
+        "f4_dp",
+        "f5_pp",
+        "f5_mp",
+        "f5_dp"
+      ],
+      "bones": {
+        "lh_forearm": {
+          "parent": null,
+          "restPosition": [
+            0.3499999940395355,
+            0.054999999701976776,
+            0.2199999988079071
+          ],
+          "restQuaternionXYZW": [
+            0.0,
+            0.7071067690849304,
+            0.7071067690849304,
+            0.0
+          ],
+          "worldRestPositionM": [
+            0.3499999940395355,
+            -0.2199999988079071,
+            0.054999999701976776
+          ],
+          "worldRestQuaternionWXYZ": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "lengthM": 0.18000000233451524,
+          "dofs": [
+            {
+              "index": 0,
+              "name": "wrist_tx",
+              "mjcfJoint": "lh_wrist_tx",
+              "bone": "lh_forearm",
+              "kind": "translation",
+              "gltfAxis": [
+                1.0,
+                0.0,
+                -0.0
+              ],
+              "mjcfAxisLocal": [
+                -1.0,
+                0.0,
+                0.0
+              ],
+              "worldRestAxisMj": [
+                1.0,
+                0.0,
+                0.0
+              ],
+              "refValueM": 0.3499999940395355,
+              "range": [
+                -0.2,
+                1.45
+              ],
+              "composeOrder": 0,
+              "damping": 6.5,
+              "armature": 0.025,
+              "forcerange": [
+                -120.0,
+                120.0
+              ],
+              "defaultPdGains": {
+                "kp": 260.0,
+                "kd": 32.0
+              }
+            },
+            {
+              "index": 1,
+              "name": "wrist_ty",
+              "mjcfJoint": "lh_wrist_ty",
+              "bone": "lh_forearm",
+              "kind": "translation",
+              "gltfAxis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "mjcfAxisLocal": [
+                0.0,
+                1.0,
+                0.0
+              ],
+              "worldRestAxisMj": [
+                0.0,
+                -1.0,
+                0.0
+              ],
+              "refValueM": 0.2199999988079071,
+              "range": [
+                -0.1,
+                0.45
+              ],
+              "composeOrder": 1,
+              "damping": 6.5,
+              "armature": 0.025,
+              "forcerange": [
+                -120.0,
+                120.0
+              ],
+              "defaultPdGains": {
+                "kp": 260.0,
+                "kd": 32.0
+              }
+            },
+            {
+              "index": 2,
+              "name": "wrist_tz",
+              "mjcfJoint": "lh_wrist_tz",
+              "bone": "lh_forearm",
+              "kind": "translation",
+              "gltfAxis": [
+                0.0,
+                1.0,
+                -0.0
+              ],
+              "mjcfAxisLocal": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "worldRestAxisMj": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "refValueM": 0.054999999701976776,
+              "range": [
+                -0.015,
+                0.28
+              ],
+              "composeOrder": 2,
+              "damping": 6.5,
+              "armature": 0.025,
+              "forcerange": [
+                -120.0,
+                120.0
+              ],
+              "defaultPdGains": {
+                "kp": 280.0,
+                "kd": 34.0
+              }
+            },
+            {
+              "index": 3,
+              "name": "forearm_roll",
+              "mjcfJoint": "lh_forearm_roll",
+              "bone": "lh_forearm",
+              "kind": "rotation",
+              "gltfAxis": [
+                0.0,
+                -1.0,
+                0.0
+              ],
+              "mjcfAxisLocal": [
+                0.0,
+                -1.0,
+                0.0
+              ],
+              "worldRestAxisMj": [
+                0.0,
+                1.0,
+                0.0
+              ],
+              "refValueM": 0.0,
+              "range": [
+                -1.2,
+                1.2
+              ],
+              "composeOrder": 3,
+              "damping": 0.25,
+              "armature": 0.004,
+              "forcerange": [
+                -10.0,
+                10.0
+              ],
+              "defaultPdGains": {
+                "kp": 28.0,
+                "kd": 2.4
+              }
+            }
+          ]
+        },
+        "lh_palm": {
+          "parent": "lh_forearm",
+          "restPosition": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "restQuaternionXYZW": [
+            8.200948650483042e-05,
+            0.012816039845347404,
+            0.9998973608016968,
+            0.006409246940165758
+          ],
+          "worldRestPositionM": [
+            0.3499999940395355,
+            -0.2199999988079071,
+            0.054999999701976776
+          ],
+          "worldRestQuaternionWXYZ": [
+            0.9998973608016968,
+            0.012816039845347404,
+            -8.200948650483042e-05,
+            -0.006409247871488333
+          ],
+          "lengthM": 0.07803205494380162,
+          "dofs": [
+            {
+              "index": 4,
+              "name": "wrist_pitch",
+              "mjcfJoint": "lh_wrist_pitch",
+              "bone": "lh_palm",
+              "kind": "rotation",
+              "gltfAxis": [
+                -0.9999178647994995,
+                -0.012815076857805252,
+                0.0003282069228589535
+              ],
+              "mjcfAxisLocal": [
+                -0.9999178647994995,
+                -0.012815076857805252,
+                0.0003282069228589535
+              ],
+              "worldRestAxisMj": [
+                -1.0,
+                0.0,
+                0.0
+              ],
+              "refValueM": 0.0,
+              "range": [
+                -0.85,
+                0.95
+              ],
+              "composeOrder": 0,
+              "damping": 0.18,
+              "armature": 0.0025,
+              "forcerange": [
+                -8.0,
+                8.0
+              ],
+              "defaultPdGains": {
+                "kp": 24.0,
+                "kd": 2.0
+              }
+            },
+            {
+              "index": 5,
+              "name": "wrist_yaw",
+              "mjcfJoint": "lh_wrist_yaw",
+              "bone": "lh_palm",
+              "kind": "rotation",
+              "gltfAxis": [
+                -2.0291190594434738e-07,
+                0.025630509480834007,
+                0.9996715188026428
+              ],
+              "mjcfAxisLocal": [
+                -2.0291190594434738e-07,
+                0.025630509480834007,
+                0.9996715188026428
+              ],
+              "worldRestAxisMj": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "refValueM": 0.0,
+              "range": [
+                -0.65,
+                0.65
+              ],
+              "composeOrder": 1,
+              "damping": 0.18,
+              "armature": 0.0025,
+              "forcerange": [
+                -8.0,
+                8.0
+              ],
+              "defaultPdGains": {
+                "kp": 24.0,
+                "kd": 2.0
+              }
+            }
+          ]
+        },
+        "lh_cmc4": {
+          "parent": "lh_palm",
+          "restPosition": [
+            -0.00930694304406643,
+            0.023849213495850563,
+            -0.0016117967898026109
+          ],
+          "restQuaternionXYZW": [
+            -0.0029955182690173388,
+            0.0023729761596769094,
+            0.10488727688789368,
+            0.9944767951965332
+          ],
+          "worldRestPositionM": [
+            0.3409999907016754,
+            -0.19599999487400055,
+            0.05400000512599945
+          ],
+          "worldRestQuaternionWXYZ": [
+            0.995085597038269,
+            0.009756657294929028,
+            0.0009661357034929097,
+            0.09853284060955048
+          ],
+          "lengthM": 0.050999995256624894,
+          "dofs": [
+            {
+              "index": 6,
+              "name": "cmc4_flex",
+              "mjcfJoint": "lh_cmc4_flex",
+              "bone": "lh_cmc4",
+              "kind": "rotation",
+              "gltfAxis": [
+                -0.9221147298812866,
+                0.17771805822849274,
+                -0.34368687868118286
+              ],
+              "mjcfAxisLocal": [
+                -0.9221147298812866,
+                0.17771805822849274,
+                -0.34368687868118286
+              ],
+              "worldRestAxisMj": [
+                -0.9403762817382812,
+                0.0,
+                -0.3401361107826233
+              ],
+              "refValueM": 0.0,
+              "range": [
+                -0.08,
+                0.42
+              ],
+              "composeOrder": 0,
+              "damping": 0.06,
+              "armature": 0.0012,
+              "forcerange": [
+                -3.0,
+                3.0
+              ],
+              "defaultPdGains": {
+                "kp": 10.0,
+                "kd": 0.8
+              }
+            }
+          ]
+        },
+        "lh_cmc5": {
+          "parent": "lh_palm",
+          "restPosition": [
+            -0.01828056201338768,
+            0.021683432161808014,
+            -0.0035569309256970882
+          ],
+          "restQuaternionXYZW": [
+            -0.022948168218135834,
+            0.0004690161149483174,
+            0.22663235664367676,
+            0.9737099409103394
+          ],
+          "worldRestPositionM": [
+            0.3319999873638153,
+            -0.1979999989271164,
+            0.052000001072883606
+          ],
+          "worldRestQuaternionWXYZ": [
+            0.9753566384315491,
+            -0.010482282377779484,
+            -0.002368335844948888,
+            0.2203724980354309
+          ],
+          "lengthM": 0.046529561532399025,
+          "dofs": [
+            {
+              "index": 7,
+              "name": "cmc5_flex",
+              "mjcfJoint": "lh_cmc5_flex",
+              "bone": "lh_cmc5",
+              "kind": "rotation",
+              "gltfAxis": [
+                -0.8312554955482483,
+                0.4041321575641632,
+                -0.38169556856155396
+              ],
+              "mjcfAxisLocal": [
+                -0.8312554955482483,
+                0.4041321575641632,
+                -0.38169556856155396
+              ],
+              "worldRestAxisMj": [
+                -0.9206908345222473,
+                0.0,
+                -0.39029285311698914
+              ],
+              "refValueM": 0.0,
+              "range": [
+                -0.08,
+                0.55
+              ],
+              "composeOrder": 0,
+              "damping": 0.06,
+              "armature": 0.0012,
+              "forcerange": [
+                -3.0,
+                3.0
+              ],
+              "defaultPdGains": {
+                "kp": 10.0,
+                "kd": 0.8
+              }
+            }
+          ]
+        },
+        "lh_f1_mc": {
+          "parent": "lh_palm",
+          "restPosition": [
+            0.02369033917784691,
+            0.024092696607112885,
+            -0.00862033199518919
+          ],
+          "restQuaternionXYZW": [
+            0.02724001556634903,
+            0.3118695318698883,
+            -0.3439025282859802,
+            0.8852832913398743
+          ],
+          "worldRestPositionM": [
+            0.3739999830722809,
+            -0.19599999487400055,
+            0.04699999839067459
+          ],
+          "worldRestQuaternionWXYZ": [
+            0.882664680480957,
+            0.04061006382107735,
+            0.31599777936935425,
+            -0.3455420136451721
+          ],
+          "lengthM": 0.04100000898079939,
+          "dofs": [
+            {
+              "index": 8,
+              "name": "f1_cmc_abd",
+              "mjcfJoint": "lh_f1_cmc_abd",
+              "bone": "lh_f1_mc",
+              "kind": "rotation",
+              "gltfAxis": [
+                0.5859050750732422,
+                0.14669078588485718,
+                -0.7969925403594971
+              ],
+              "mjcfAxisLocal": [
+                0.5859050750732422,
+                0.14669078588485718,
+                -0.7969925403594971
+              ],
+              "worldRestAxisMj": [
+                0.0,
+                0.0,
+                -1.0
+              ],
+              "refValueM": 0.0,
+              "range": [
+                -1.15,
+                0.95
+              ],
+              "composeOrder": 0,
+              "damping": 0.05,
+              "armature": 0.001,
+              "forcerange": [
+                -3.5,
+                3.5
+              ],
+              "defaultPdGains": {
+                "kp": 11.0,
+                "kd": 0.9
+              }
+            },
+            {
+              "index": 9,
+              "name": "f1_cmc_flex",
+              "mjcfJoint": "lh_f1_cmc_flex",
+              "bone": "lh_f1_mc",
+              "kind": "rotation",
+              "gltfAxis": [
+                -1.0,
+                6.705523247774181e-08,
+                -2.3841860752327193e-07
+              ],
+              "mjcfAxisLocal": [
+                -1.0,
+                6.705523247774181e-08,
+                -2.3841860752327193e-07
+              ],
+              "worldRestAxisMj": [
+                -0.5614923238754272,
+                0.584330141544342,
+                0.5859050154685974
+              ],
+              "refValueM": 0.0,
+              "range": [
+                -0.65,
+                1.15
+              ],
+              "composeOrder": 1,
+              "damping": 0.05,
+              "armature": 0.001,
+              "forcerange": [
+                -3.5,
+                3.5
+              ],
+              "defaultPdGains": {
+                "kp": 11.0,
+                "kd": 0.9
+              }
+            }
+          ]
+        },
+        "lh_f1_pp": {
+          "parent": "lh_f1_mc",
+          "restPosition": [
+            -1.6763806343078613e-08,
+            0.040999989956617355,
+            -3.3527612686157227e-08
+          ],
+          "restQuaternionXYZW": [
+            -0.09320554882287979,
+            0.03707654029130936,
+            0.13330398499965668,
+            0.9859858751296997
+          ],
+          "worldRestPositionM": [
+            0.40006208419799805,
+            -0.1649259626865387,
+            0.04098566994071007
+          ],
+          "worldRestQuaternionWXYZ": [
+            0.9084259867668152,
+            0.01270696148276329,
+            0.371088445186615,
+            -0.19207842648029327
+          ],
+          "lengthM": 0.03304000376344706,
+          "dofs": [
+            {
+              "index": 10,
+              "name": "f1_mcp_flex",
+              "mjcfJoint": "lh_f1_mcp_flex",
+              "bone": "lh_f1_pp",
+              "kind": "rotation",
+              "gltfAxis": [
+                -1.0,
+                1.564622067462551e-07,
+                -1.266598843585598e-07
+              ],
+              "mjcfAxisLocal": [
+                -1.0,
+                1.564622067462551e-07,
+                -1.266598843585598e-07
+              ],
+              "worldRestAxisMj": [
+                -0.6507985591888428,
+                0.339547336101532,
+                0.6790941953659058
+              ],
+              "refValueM": 0.0,
+              "range": [
+                -0.25,
+                1.3
+              ],
+              "composeOrder": 0,
+              "damping": 0.035,
+              "armature": 0.0006,
+              "forcerange": [
+                -2.2,
+                2.2
+              ],
+              "defaultPdGains": {
+                "kp": 8.0,
+                "kd": 0.6
+              }
+            }
+          ]
+        },
+        "lh_f1_dp": {
+          "parent": "lh_f1_pp",
+          "restPosition": [
+            2.9802322387695312e-08,
+            0.033040016889572144,
+            -1.1175870895385742e-08
+          ],
+          "restQuaternionXYZW": [
+            -0.018250375986099243,
+            0.003763513406738639,
+            0.02350434847176075,
+            0.9995500445365906
+          ],
+          "worldRestPositionM": [
+            0.41190391778945923,
+            -0.13433459401130676,
+            0.037038397043943405
+          ],
+          "worldRestQuaternionWXYZ": [
+            0.9113672971725464,
+            0.005567207932472229,
+            0.37754717469215393,
+            -0.16381971538066864
+          ],
+          "lengthM": 0.025959984682762772,
+          "dofs": [
+            {
+              "index": 11,
+              "name": "f1_ip_flex",
+              "mjcfJoint": "lh_f1_ip_flex",
+              "bone": "lh_f1_dp",
+              "kind": "rotation",
+              "gltfAxis": [
+                -1.0,
+                2.4586918812019576e-07,
+                -1.7508865823856468e-07
+              ],
+              "mjcfAxisLocal": [
+                -1.0,
+                2.4586918812019576e-07,
+                -1.7508865823856468e-07
+              ],
+              "worldRestAxisMj": [
+                -0.6612424850463867,
+                0.29439616203308105,
+                0.6899921894073486
+              ],
+              "refValueM": 0.0,
+              "range": [
+                -0.2,
+                1.45
+              ],
+              "composeOrder": 0,
+              "damping": 0.025,
+              "armature": 0.0004,
+              "forcerange": [
+                -1.6,
+                1.6
+              ],
+              "defaultPdGains": {
+                "kp": 6.0,
+                "kd": 0.45
+              }
+            }
+          ]
+        },
+        "lh_f2_pp": {
+          "parent": "lh_palm",
+          "restPosition": [
+            0.021049518138170242,
+            0.07427720725536346,
+            -0.0009040535078383982
+          ],
+          "restQuaternionXYZW": [
+            -0.01281603705137968,
+            8.20480563561432e-05,
+            0.006409238558262587,
+            0.9998973608016968
+          ],
+          "worldRestPositionM": [
+            0.37199997901916504,
+            -0.1459999978542328,
+            0.0559999980032444
+          ],
+          "worldRestQuaternionWXYZ": [
+            1.0,
+            3.259628122975755e-09,
+            3.869354259222746e-08,
+            -9.54923962126486e-09
+          ],
+          "lengthM": 0.0345000022808494,
+          "dofs": [
+            {
+              "index": 12,
+              "name": "f2_mcp_abd",
+              "mjcfJoint": "lh_f2_mcp_abd",
+              "bone": "lh_f2_pp",
+              "kind": "rotation",
+              "gltfAxis": [
+                5.820731396877221e-11,
+                1.4901161193847656e-08,
+                1.0
+              ],
+              "mjcfAxisLocal": [
+                5.820731396877221e-11,
+                1.4901161193847656e-08,
+                1.0
+              ],
+              "worldRestAxisMj": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "refValueM": 0.0,
+              "range": [
+                -0.65,
+                0.65
+              ],
+              "composeOrder": 0,
+              "damping": 0.035,
+              "armature": 0.0007,
+              "forcerange": [
+                -2.2,
+                2.2
+              ],
+              "defaultPdGains": {
+                "kp": 8.5,
+                "kd": 0.65
+              }
+            },
+            {
+              "index": 13,
+              "name": "f2_mcp_flex",
+              "mjcfJoint": "lh_f2_mcp_flex",
+              "bone": "lh_f2_pp",
+              "kind": "rotation",
+              "gltfAxis": [
+                -1.0,
+                -1.49548231576091e-08,
+                -1.5483233539725916e-07
+              ],
+              "mjcfAxisLocal": [
+                -1.0,
+                -1.49548231576091e-08,
+                -1.5483233539725916e-07
+              ],
+              "worldRestAxisMj": [
+                -1.0,
+                0.0,
+                0.0
+              ],
+              "refValueM": 0.0,
+              "range": [
+                -0.55,
+                1.6
+              ],
+              "composeOrder": 1,
+              "damping": 0.035,
+              "armature": 0.0007,
+              "forcerange": [
+                -2.4,
+                2.4
+              ],
+              "defaultPdGains": {
+                "kp": 9.0,
+                "kd": 0.7
+              }
+            }
+          ]
+        },
+        "lh_f2_mp": {
+          "parent": "lh_f2_pp",
+          "restPosition": [
+            2.5947577420026846e-09,
+            0.034500010311603546,
+            1.5105854345165426e-09
+          ],
+          "restQuaternionXYZW": [
+            9.313206872363367e-10,
+            2.9103833926180656e-11,
+            1.162106855190359e-08,
+            1.0
+          ],
+          "worldRestPositionM": [
+            0.37199997901916504,
+            -0.11149999499320984,
+            0.0559999980032444
+          ],
+          "worldRestQuaternionWXYZ": [
+            1.0,
+            4.190949809412814e-09,
+            3.872264642268419e-08,
+            2.0718289306387305e-09
+          ],
+          "lengthM": 0.02250000805283442,
+          "dofs": [
+            {
+              "index": 14,
+              "name": "f2_pip_flex",
+              "mjcfJoint": "lh_f2_pip_flex",
+              "bone": "lh_f2_mp",
+              "kind": "rotation",
+              "gltfAxis": [
+                -1.0,
+                8.287313058019663e-09,
+                -1.5489054305817263e-07
+              ],
+              "mjcfAxisLocal": [
+                -1.0,
+                8.287313058019663e-09,
+                -1.5489054305817263e-07
+              ],
+              "worldRestAxisMj": [
+                -1.0,
+                0.0,
+                0.0
+              ],
+              "refValueM": 0.0,
+              "range": [
+                0.0,
+                1.92
+              ],
+              "composeOrder": 0,
+              "damping": 0.025,
+              "armature": 0.0005,
+              "forcerange": [
+                -1.8,
+                1.8
+              ],
+              "defaultPdGains": {
+                "kp": 7.0,
+                "kd": 0.5
+              }
+            }
+          ]
+        },
+        "lh_f2_dp": {
+          "parent": "lh_f2_mp",
+          "restPosition": [
+            0.0,
+            0.02250000648200512,
+            1.7399237606241513e-09
+          ],
+          "restQuaternionXYZW": [
+            4.198307722750514e-27,
+            3.4694461247730016e-18,
+            1.696802869719416e-17,
+            1.0
+          ],
+          "worldRestPositionM": [
+            0.37199997901916504,
+            -0.08899998664855957,
+            0.0559999980032444
+          ],
+          "worldRestQuaternionWXYZ": [
+            1.0,
+            4.190949809412814e-09,
+            3.872264642268419e-08,
+            2.0718289306387305e-09
+          ],
+          "lengthM": 0.018000006280579645,
+          "dofs": [
+            {
+              "index": 15,
+              "name": "f2_dip_flex",
+              "mjcfJoint": "lh_f2_dip_flex",
+              "bone": "lh_f2_dp",
+              "kind": "rotation",
+              "gltfAxis": [
+                -1.0,
+                8.287313058019663e-09,
+                -1.5489054305817263e-07
+              ],
+              "mjcfAxisLocal": [
+                -1.0,
+                8.287313058019663e-09,
+                -1.5489054305817263e-07
+              ],
+              "worldRestAxisMj": [
+                -1.0,
+                0.0,
+                0.0
+              ],
+              "refValueM": 0.0,
+              "range": [
+                -0.1,
+                1.45
+              ],
+              "composeOrder": 0,
+              "damping": 0.018,
+              "armature": 0.00035,
+              "forcerange": [
+                -1.2,
+                1.2
+              ],
+              "defaultPdGains": {
+                "kp": 5.0,
+                "kd": 0.35
+              }
+            }
+          ]
+        },
+        "lh_f3_pp": {
+          "parent": "lh_palm",
+          "restPosition": [
+            -2.867902892944585e-08,
+            0.07803208380937576,
+            -4.394678398966789e-09
+          ],
+          "restQuaternionXYZW": [
+            -0.012816037982702255,
+            8.20482091512531e-05,
+            0.006409250665456057,
+            0.9998973608016968
+          ],
+          "worldRestPositionM": [
+            0.35099998116493225,
+            -0.1419999897480011,
+            0.05700000002980232
+          ],
+          "worldRestQuaternionWXYZ": [
+            1.0,
+            2.3283055483602766e-09,
+            3.869354259222746e-08,
+            3.027707862202078e-09
+          ],
+          "lengthM": 0.03817999364266891,
+          "dofs": [
+            {
+              "index": 16,
+              "name": "f3_mcp_abd",
+              "mjcfJoint": "lh_f3_mcp_abd",
+              "bone": "lh_f3_pp",
+              "kind": "rotation",
+              "gltfAxis": [
+                5.820768866904302e-11,
+                1.30385160446167e-08,
+                1.0
+              ],
+              "mjcfAxisLocal": [
+                5.820768866904302e-11,
+                1.30385160446167e-08,
+                1.0
+              ],
+              "worldRestAxisMj": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "refValueM": 0.0,
+              "range": [
+                -0.55,
+                0.55
+              ],
+              "composeOrder": 0,
+              "damping": 0.035,
+              "armature": 0.0007,
+              "forcerange": [
+                -2.2,
+                2.2
+              ],
+              "defaultPdGains": {
+                "kp": 8.5,
+                "kd": 0.65
+              }
+            },
+            {
+              "index": 17,
+              "name": "f3_mcp_flex",
+              "mjcfJoint": "lh_f3_mcp_flex",
+              "bone": "lh_f3_pp",
+              "kind": "rotation",
+              "gltfAxis": [
+                -1.0,
+                1.0207257261640734e-08,
+                -1.5483233539725916e-07
+              ],
+              "mjcfAxisLocal": [
+                -1.0,
+                1.0207257261640734e-08,
+                -1.5483233539725916e-07
+              ],
+              "worldRestAxisMj": [
+                -1.0,
+                0.0,
+                0.0
+              ],
+              "refValueM": 0.0,
+              "range": [
+                -0.55,
+                1.6
+              ],
+              "composeOrder": 1,
+              "damping": 0.035,
+              "armature": 0.0007,
+              "forcerange": [
+                -2.4,
+                2.4
+              ],
+              "defaultPdGains": {
+                "kp": 9.0,
+                "kd": 0.7
+              }
+            }
+          ]
+        },
+        "lh_f3_mp": {
+          "parent": "lh_f3_pp",
+          "restPosition": [
+            -1.943110672364412e-10,
+            0.03817998990416527,
+            -1.919968628527613e-09
+          ],
+          "restQuaternionXYZW": [
+            1.8626450382086546e-09,
+            2.9103818313669372e-11,
+            -9.517862054053694e-10,
+            1.0
+          ],
+          "worldRestPositionM": [
+            0.35099998116493225,
+            -0.10381999611854553,
+            0.05700000002980232
+          ],
+          "worldRestQuaternionWXYZ": [
+            1.0,
+            4.190950697591234e-09,
+            3.872264642268419e-08,
+            2.0759216567967087e-09
+          ],
+          "lengthM": 0.024900003865582335,
+          "dofs": [
+            {
+              "index": 18,
+              "name": "f3_pip_flex",
+              "mjcfJoint": "lh_f3_pip_flex",
+              "bone": "lh_f3_mp",
+              "kind": "rotation",
+              "gltfAxis": [
+                -1.0,
+                8.303683962651576e-09,
+                -1.5489054305817263e-07
+              ],
+              "mjcfAxisLocal": [
+                -1.0,
+                8.303683962651576e-09,
+                -1.5489054305817263e-07
+              ],
+              "worldRestAxisMj": [
+                -1.0,
+                0.0,
+                0.0
+              ],
+              "refValueM": 0.0,
+              "range": [
+                0.0,
+                1.92
+              ],
+              "composeOrder": 0,
+              "damping": 0.025,
+              "armature": 0.0005,
+              "forcerange": [
+                -1.8,
+                1.8
+              ],
+              "defaultPdGains": {
+                "kp": 7.0,
+                "kd": 0.5
+              }
+            }
+          ]
+        },
+        "lh_f3_dp": {
+          "parent": "lh_f3_mp",
+          "restPosition": [
+            0.0,
+            0.024900002405047417,
+            -1.5127774588563625e-09
+          ],
+          "restQuaternionXYZW": [
+            8.396632393684539e-27,
+            3.4694461247730016e-18,
+            1.6940817763763617e-17,
+            1.0
+          ],
+          "worldRestPositionM": [
+            0.35099998116493225,
+            -0.07891999185085297,
+            0.05700000002980232
+          ],
+          "worldRestQuaternionWXYZ": [
+            1.0,
+            4.190950697591234e-09,
+            3.872264642268419e-08,
+            2.0759216567967087e-09
+          ],
+          "lengthM": 0.0199200065112885,
+          "dofs": [
+            {
+              "index": 19,
+              "name": "f3_dip_flex",
+              "mjcfJoint": "lh_f3_dip_flex",
+              "bone": "lh_f3_dp",
+              "kind": "rotation",
+              "gltfAxis": [
+                -1.0,
+                8.303683962651576e-09,
+                -1.5489054305817263e-07
+              ],
+              "mjcfAxisLocal": [
+                -1.0,
+                8.303683962651576e-09,
+                -1.5489054305817263e-07
+              ],
+              "worldRestAxisMj": [
+                -1.0,
+                0.0,
+                0.0
+              ],
+              "refValueM": 0.0,
+              "range": [
+                -0.1,
+                1.45
+              ],
+              "composeOrder": 0,
+              "damping": 0.018,
+              "armature": 0.00035,
+              "forcerange": [
+                -1.2,
+                1.2
+              ],
+              "defaultPdGains": {
+                "kp": 5.0,
+                "kd": 0.35
+              }
+            }
+          ]
+        },
+        "lh_f4_pp": {
+          "parent": "lh_cmc4",
+          "restPosition": [
+            -2.5974586037591507e-08,
+            0.050999999046325684,
+            -2.3283064365386963e-09
+          ],
+          "restQuaternionXYZW": [
+            -0.009756647050380707,
+            -0.0009660974610596895,
+            -0.09853282570838928,
+            0.9950854778289795
+          ],
+          "worldRestPositionM": [
+            0.3310000002384186,
+            -0.1459999978542328,
+            0.055000003427267075
+          ],
+          "worldRestQuaternionWXYZ": [
+            1.0,
+            1.8626447051417472e-09,
+            3.876630216836929e-08,
+            3.7180143408477306e-09
+          ],
+          "lengthM": 0.03588000017615565,
+          "dofs": [
+            {
+              "index": 20,
+              "name": "f4_mcp_abd",
+              "mjcfJoint": "lh_f4_mcp_abd",
+              "bone": "lh_f4_pp",
+              "kind": "rotation",
+              "gltfAxis": [
+                -2.3283067140944524e-10,
+                9.313225746154785e-09,
+                1.0
+              ],
+              "mjcfAxisLocal": [
+                -2.3283067140944524e-10,
+                9.313225746154785e-09,
+                1.0
+              ],
+              "worldRestAxisMj": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "refValueM": 0.0,
+              "range": [
+                -0.55,
+                0.55
+              ],
+              "composeOrder": 0,
+              "damping": 0.035,
+              "armature": 0.0007,
+              "forcerange": [
+                -2.2,
+                2.2
+              ],
+              "defaultPdGains": {
+                "kp": 8.5,
+                "kd": 0.65
+              }
+            },
+            {
+              "index": 21,
+              "name": "f4_mcp_flex",
+              "mjcfJoint": "lh_f4_mcp_flex",
+              "bone": "lh_f4_pp",
+              "kind": "rotation",
+              "gltfAxis": [
+                -1.0,
+                1.8917488020520068e-08,
+                -1.5483233539725916e-07
+              ],
+              "mjcfAxisLocal": [
+                -1.0,
+                1.8917488020520068e-08,
+                -1.5483233539725916e-07
+              ],
+              "worldRestAxisMj": [
+                -1.0,
+                0.0,
+                0.0
+              ],
+              "refValueM": 0.0,
+              "range": [
+                -0.55,
+                1.6
+              ],
+              "composeOrder": 1,
+              "damping": 0.035,
+              "armature": 0.0007,
+              "forcerange": [
+                -2.4,
+                2.4
+              ],
+              "defaultPdGains": {
+                "kp": 9.0,
+                "kd": 0.7
+              }
+            }
+          ]
+        },
+        "lh_f4_mp": {
+          "parent": "lh_f4_pp",
+          "restPosition": [
+            4.3267728289109186e-10,
+            0.035879991948604584,
+            -1.1096743524063868e-09
+          ],
+          "restQuaternionXYZW": [
+            9.313221305262687e-10,
+            -1.1641532182693481e-10,
+            2.0227162167429924e-09,
+            1.0
+          ],
+          "worldRestPositionM": [
+            0.3310000002384186,
+            -0.11011999845504761,
+            0.055000003427267075
+          ],
+          "worldRestQuaternionWXYZ": [
+            1.0,
+            2.793966835668016e-09,
+            3.864988684654236e-08,
+            5.740730557590723e-09
+          ],
+          "lengthM": 0.023399993569307484,
+          "dofs": [
+            {
+              "index": 22,
+              "name": "f4_pip_flex",
+              "mjcfJoint": "lh_f4_pip_flex",
+              "bone": "lh_f4_mp",
+              "kind": "rotation",
+              "gltfAxis": [
+                -1.0,
+                2.2962920454006053e-08,
+                -1.545995047536053e-07
+              ],
+              "mjcfAxisLocal": [
+                -1.0,
+                2.2962920454006053e-08,
+                -1.545995047536053e-07
+              ],
+              "worldRestAxisMj": [
+                -1.0,
+                0.0,
+                0.0
+              ],
+              "refValueM": 0.0,
+              "range": [
+                0.0,
+                1.92
+              ],
+              "composeOrder": 0,
+              "damping": 0.025,
+              "armature": 0.0005,
+              "forcerange": [
+                -1.8,
+                1.8
+              ],
+              "defaultPdGains": {
+                "kp": 7.0,
+                "kd": 0.5
+              }
+            }
+          ]
+        },
+        "lh_f4_dp": {
+          "parent": "lh_f4_mp",
+          "restPosition": [
+            0.0,
+            0.023399993777275085,
+            -9.816290003072936e-10
+          ],
+          "restQuaternionXYZW": [
+            -2.7755568998184013e-17,
+            -1.0408338374319005e-17,
+            1.2251616897984209e-17,
+            1.0
+          ],
+          "worldRestPositionM": [
+            0.3310000002384186,
+            -0.08672000467777252,
+            0.055000003427267075
+          ],
+          "worldRestQuaternionWXYZ": [
+            1.0,
+            2.793966835668016e-09,
+            3.864988684654236e-08,
+            5.740730557590723e-09
+          ],
+          "lengthM": 0.01872000098093235,
+          "dofs": [
+            {
+              "index": 23,
+              "name": "f4_dip_flex",
+              "mjcfJoint": "lh_f4_dip_flex",
+              "bone": "lh_f4_dp",
+              "kind": "rotation",
+              "gltfAxis": [
+                -1.0,
+                2.2962920454006053e-08,
+                -1.545995047536053e-07
+              ],
+              "mjcfAxisLocal": [
+                -1.0,
+                2.2962920454006053e-08,
+                -1.545995047536053e-07
+              ],
+              "worldRestAxisMj": [
+                -1.0,
+                0.0,
+                0.0
+              ],
+              "refValueM": 0.0,
+              "range": [
+                -0.1,
+                1.45
+              ],
+              "composeOrder": 0,
+              "damping": 0.018,
+              "armature": 0.00035,
+              "forcerange": [
+                -1.2,
+                1.2
+              ],
+              "defaultPdGains": {
+                "kp": 5.0,
+                "kd": 0.35
+              }
+            }
+          ]
+        },
+        "lh_f5_pp": {
+          "parent": "lh_cmc5",
+          "restPosition": [
+            -1.4249232349605734e-10,
+            0.04652955010533333,
+            -2.0954757928848267e-09
+          ],
+          "restQuaternionXYZW": [
+            0.010482302866876125,
+            0.002368371468037367,
+            -0.2203724980354309,
+            0.9753566384315491
+          ],
+          "worldRestPositionM": [
+            0.31200000643730164,
+            -0.15599998831748962,
+            0.050999999046325684
+          ],
+          "worldRestQuaternionWXYZ": [
+            1.0,
+            3.25962834502036e-09,
+            3.864987618840132e-08,
+            3.637845580328758e-11
+          ],
+          "lengthM": 0.02943998589492632,
+          "dofs": [
+            {
+              "index": 24,
+              "name": "f5_mcp_abd",
+              "mjcfJoint": "lh_f5_mcp_abd",
+              "bone": "lh_f5_pp",
+              "kind": "rotation",
+              "gltfAxis": [
+                9.313220750151174e-10,
+                1.1175870895385742e-08,
+                1.0
+              ],
+              "mjcfAxisLocal": [
+                9.313220750151174e-10,
+                1.1175870895385742e-08,
+                1.0
+              ],
+              "worldRestAxisMj": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "refValueM": 0.0,
+              "range": [
+                -0.65,
+                0.65
+              ],
+              "composeOrder": 0,
+              "damping": 0.035,
+              "armature": 0.0007,
+              "forcerange": [
+                -2.2,
+                2.2
+              ],
+              "defaultPdGains": {
+                "kp": 8.5,
+                "kd": 0.65
+              }
+            },
+            {
+              "index": 25,
+              "name": "f5_mcp_flex",
+              "mjcfJoint": "lh_f5_mcp_flex",
+              "bone": "lh_f5_pp",
+              "kind": "rotation",
+              "gltfAxis": [
+                -1.0,
+                2.5960613214692785e-08,
+                -1.5553084153907548e-07
+              ],
+              "mjcfAxisLocal": [
+                -1.0,
+                2.5960613214692785e-08,
+                -1.5553084153907548e-07
+              ],
+              "worldRestAxisMj": [
+                -1.0,
+                0.0,
+                0.0
+              ],
+              "refValueM": 0.0,
+              "range": [
+                -0.55,
+                1.6
+              ],
+              "composeOrder": 1,
+              "damping": 0.035,
+              "armature": 0.0007,
+              "forcerange": [
+                -2.4,
+                2.4
+              ],
+              "defaultPdGains": {
+                "kp": 9.0,
+                "kd": 0.7
+              }
+            }
+          ]
+        },
+        "lh_f5_mp": {
+          "parent": "lh_f5_pp",
+          "restPosition": [
+            3.311697938102043e-08,
+            0.029439978301525116,
+            4.057863378648108e-09
+          ],
+          "restQuaternionXYZW": [
+            -9.31324350972318e-10,
+            4.6565767908290923e-10,
+            1.2907545254847719e-08,
+            1.0
+          ],
+          "worldRestPositionM": [
+            0.31200000643730164,
+            -0.1265600025653839,
+            0.050999999046325684
+          ],
+          "worldRestQuaternionWXYZ": [
+            1.0,
+            2.3283051042710667e-09,
+            3.911553747570906e-08,
+            1.2943924154740216e-08
+          ],
+          "lengthM": 0.01920001216298748,
+          "dofs": [
+            {
+              "index": 26,
+              "name": "f5_pip_flex",
+              "mjcfJoint": "lh_f5_pip_flex",
+              "bone": "lh_f5_mp",
+              "kind": "rotation",
+              "gltfAxis": [
+                -1.0,
+                5.177570372438822e-08,
+                -1.5646216411369096e-07
+              ],
+              "mjcfAxisLocal": [
+                -1.0,
+                5.177570372438822e-08,
+                -1.5646216411369096e-07
+              ],
+              "worldRestAxisMj": [
+                -1.0,
+                0.0,
+                0.0
+              ],
+              "refValueM": 0.0,
+              "range": [
+                0.0,
+                1.92
+              ],
+              "composeOrder": 0,
+              "damping": 0.025,
+              "armature": 0.0005,
+              "forcerange": [
+                -1.8,
+                1.8
+              ],
+              "defaultPdGains": {
+                "kp": 7.0,
+                "kd": 0.5
+              }
+            }
+          ]
+        },
+        "lh_f5_dp": {
+          "parent": "lh_f5_mp",
+          "restPosition": [
+            2.9802322387695312e-08,
+            0.01920001208782196,
+            4.1126995142803935e-09
+          ],
+          "restQuaternionXYZW": [
+            2.220446049250313e-16,
+            -3.552713678800501e-15,
+            5.243203823722268e-16,
+            1.0
+          ],
+          "worldRestPositionM": [
+            0.31200000643730164,
+            -0.10735999047756195,
+            0.050999999046325684
+          ],
+          "worldRestQuaternionWXYZ": [
+            1.0,
+            2.3283051042710667e-09,
+            3.911553747570906e-08,
+            1.2943924154740216e-08
+          ],
+          "lengthM": 0.015359997793274948,
+          "dofs": [
+            {
+              "index": 27,
+              "name": "f5_dip_flex",
+              "mjcfJoint": "lh_f5_dip_flex",
+              "bone": "lh_f5_dp",
+              "kind": "rotation",
+              "gltfAxis": [
+                -1.0,
+                5.177570372438822e-08,
+                -1.5646216411369096e-07
+              ],
+              "mjcfAxisLocal": [
+                -1.0,
+                5.177570372438822e-08,
+                -1.5646216411369096e-07
+              ],
+              "worldRestAxisMj": [
+                -1.0,
+                0.0,
+                0.0
+              ],
+              "refValueM": 0.0,
+              "range": [
+                -0.1,
+                1.45
+              ],
+              "composeOrder": 0,
+              "damping": 0.018,
+              "armature": 0.00035,
+              "forcerange": [
+                -1.2,
+                1.2
+              ],
+              "defaultPdGains": {
+                "kp": 5.0,
+                "kd": 0.35
+              }
+            }
+          ]
+        }
+      },
+      "dofs": [
+        {
+          "index": 0,
+          "name": "wrist_tx",
+          "mjcfJoint": "lh_wrist_tx",
+          "bone": "lh_forearm",
+          "kind": "translation",
+          "gltfAxis": [
+            1.0,
+            0.0,
+            -0.0
+          ],
+          "mjcfAxisLocal": [
+            -1.0,
+            0.0,
+            0.0
+          ],
+          "worldRestAxisMj": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "refValueM": 0.3499999940395355,
+          "range": [
+            -0.2,
+            1.45
+          ],
+          "composeOrder": 0,
+          "damping": 6.5,
+          "armature": 0.025,
+          "forcerange": [
+            -120.0,
+            120.0
+          ],
+          "defaultPdGains": {
+            "kp": 260.0,
+            "kd": 32.0
+          }
+        },
+        {
+          "index": 1,
+          "name": "wrist_ty",
+          "mjcfJoint": "lh_wrist_ty",
+          "bone": "lh_forearm",
+          "kind": "translation",
+          "gltfAxis": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "mjcfAxisLocal": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "worldRestAxisMj": [
+            0.0,
+            -1.0,
+            0.0
+          ],
+          "refValueM": 0.2199999988079071,
+          "range": [
+            -0.1,
+            0.45
+          ],
+          "composeOrder": 1,
+          "damping": 6.5,
+          "armature": 0.025,
+          "forcerange": [
+            -120.0,
+            120.0
+          ],
+          "defaultPdGains": {
+            "kp": 260.0,
+            "kd": 32.0
+          }
+        },
+        {
+          "index": 2,
+          "name": "wrist_tz",
+          "mjcfJoint": "lh_wrist_tz",
+          "bone": "lh_forearm",
+          "kind": "translation",
+          "gltfAxis": [
+            0.0,
+            1.0,
+            -0.0
+          ],
+          "mjcfAxisLocal": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "worldRestAxisMj": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "refValueM": 0.054999999701976776,
+          "range": [
+            -0.015,
+            0.28
+          ],
+          "composeOrder": 2,
+          "damping": 6.5,
+          "armature": 0.025,
+          "forcerange": [
+            -120.0,
+            120.0
+          ],
+          "defaultPdGains": {
+            "kp": 280.0,
+            "kd": 34.0
+          }
+        },
+        {
+          "index": 3,
+          "name": "forearm_roll",
+          "mjcfJoint": "lh_forearm_roll",
+          "bone": "lh_forearm",
+          "kind": "rotation",
+          "gltfAxis": [
+            0.0,
+            -1.0,
+            0.0
+          ],
+          "mjcfAxisLocal": [
+            0.0,
+            -1.0,
+            0.0
+          ],
+          "worldRestAxisMj": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "refValueM": 0.0,
+          "range": [
+            -1.2,
+            1.2
+          ],
+          "composeOrder": 3,
+          "damping": 0.25,
+          "armature": 0.004,
+          "forcerange": [
+            -10.0,
+            10.0
+          ],
+          "defaultPdGains": {
+            "kp": 28.0,
+            "kd": 2.4
+          }
+        },
+        {
+          "index": 4,
+          "name": "wrist_pitch",
+          "mjcfJoint": "lh_wrist_pitch",
+          "bone": "lh_palm",
+          "kind": "rotation",
+          "gltfAxis": [
+            -0.9999178647994995,
+            -0.012815076857805252,
+            0.0003282069228589535
+          ],
+          "mjcfAxisLocal": [
+            -0.9999178647994995,
+            -0.012815076857805252,
+            0.0003282069228589535
+          ],
+          "worldRestAxisMj": [
+            -1.0,
+            0.0,
+            0.0
+          ],
+          "refValueM": 0.0,
+          "range": [
+            -0.85,
+            0.95
+          ],
+          "composeOrder": 0,
+          "damping": 0.18,
+          "armature": 0.0025,
+          "forcerange": [
+            -8.0,
+            8.0
+          ],
+          "defaultPdGains": {
+            "kp": 24.0,
+            "kd": 2.0
+          }
+        },
+        {
+          "index": 5,
+          "name": "wrist_yaw",
+          "mjcfJoint": "lh_wrist_yaw",
+          "bone": "lh_palm",
+          "kind": "rotation",
+          "gltfAxis": [
+            -2.0291190594434738e-07,
+            0.025630509480834007,
+            0.9996715188026428
+          ],
+          "mjcfAxisLocal": [
+            -2.0291190594434738e-07,
+            0.025630509480834007,
+            0.9996715188026428
+          ],
+          "worldRestAxisMj": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "refValueM": 0.0,
+          "range": [
+            -0.65,
+            0.65
+          ],
+          "composeOrder": 1,
+          "damping": 0.18,
+          "armature": 0.0025,
+          "forcerange": [
+            -8.0,
+            8.0
+          ],
+          "defaultPdGains": {
+            "kp": 24.0,
+            "kd": 2.0
+          }
+        },
+        {
+          "index": 6,
+          "name": "cmc4_flex",
+          "mjcfJoint": "lh_cmc4_flex",
+          "bone": "lh_cmc4",
+          "kind": "rotation",
+          "gltfAxis": [
+            -0.9221147298812866,
+            0.17771805822849274,
+            -0.34368687868118286
+          ],
+          "mjcfAxisLocal": [
+            -0.9221147298812866,
+            0.17771805822849274,
+            -0.34368687868118286
+          ],
+          "worldRestAxisMj": [
+            -0.9403762817382812,
+            0.0,
+            -0.3401361107826233
+          ],
+          "refValueM": 0.0,
+          "range": [
+            -0.08,
+            0.42
+          ],
+          "composeOrder": 0,
+          "damping": 0.06,
+          "armature": 0.0012,
+          "forcerange": [
+            -3.0,
+            3.0
+          ],
+          "defaultPdGains": {
+            "kp": 10.0,
+            "kd": 0.8
+          }
+        },
+        {
+          "index": 7,
+          "name": "cmc5_flex",
+          "mjcfJoint": "lh_cmc5_flex",
+          "bone": "lh_cmc5",
+          "kind": "rotation",
+          "gltfAxis": [
+            -0.8312554955482483,
+            0.4041321575641632,
+            -0.38169556856155396
+          ],
+          "mjcfAxisLocal": [
+            -0.8312554955482483,
+            0.4041321575641632,
+            -0.38169556856155396
+          ],
+          "worldRestAxisMj": [
+            -0.9206908345222473,
+            0.0,
+            -0.39029285311698914
+          ],
+          "refValueM": 0.0,
+          "range": [
+            -0.08,
+            0.55
+          ],
+          "composeOrder": 0,
+          "damping": 0.06,
+          "armature": 0.0012,
+          "forcerange": [
+            -3.0,
+            3.0
+          ],
+          "defaultPdGains": {
+            "kp": 10.0,
+            "kd": 0.8
+          }
+        },
+        {
+          "index": 8,
+          "name": "f1_cmc_abd",
+          "mjcfJoint": "lh_f1_cmc_abd",
+          "bone": "lh_f1_mc",
+          "kind": "rotation",
+          "gltfAxis": [
+            0.5859050750732422,
+            0.14669078588485718,
+            -0.7969925403594971
+          ],
+          "mjcfAxisLocal": [
+            0.5859050750732422,
+            0.14669078588485718,
+            -0.7969925403594971
+          ],
+          "worldRestAxisMj": [
+            0.0,
+            0.0,
+            -1.0
+          ],
+          "refValueM": 0.0,
+          "range": [
+            -1.15,
+            0.95
+          ],
+          "composeOrder": 0,
+          "damping": 0.05,
+          "armature": 0.001,
+          "forcerange": [
+            -3.5,
+            3.5
+          ],
+          "defaultPdGains": {
+            "kp": 11.0,
+            "kd": 0.9
+          }
+        },
+        {
+          "index": 9,
+          "name": "f1_cmc_flex",
+          "mjcfJoint": "lh_f1_cmc_flex",
+          "bone": "lh_f1_mc",
+          "kind": "rotation",
+          "gltfAxis": [
+            -1.0,
+            6.705523247774181e-08,
+            -2.3841860752327193e-07
+          ],
+          "mjcfAxisLocal": [
+            -1.0,
+            6.705523247774181e-08,
+            -2.3841860752327193e-07
+          ],
+          "worldRestAxisMj": [
+            -0.5614923238754272,
+            0.584330141544342,
+            0.5859050154685974
+          ],
+          "refValueM": 0.0,
+          "range": [
+            -0.65,
+            1.15
+          ],
+          "composeOrder": 1,
+          "damping": 0.05,
+          "armature": 0.001,
+          "forcerange": [
+            -3.5,
+            3.5
+          ],
+          "defaultPdGains": {
+            "kp": 11.0,
+            "kd": 0.9
+          }
+        },
+        {
+          "index": 10,
+          "name": "f1_mcp_flex",
+          "mjcfJoint": "lh_f1_mcp_flex",
+          "bone": "lh_f1_pp",
+          "kind": "rotation",
+          "gltfAxis": [
+            -1.0,
+            1.564622067462551e-07,
+            -1.266598843585598e-07
+          ],
+          "mjcfAxisLocal": [
+            -1.0,
+            1.564622067462551e-07,
+            -1.266598843585598e-07
+          ],
+          "worldRestAxisMj": [
+            -0.6507985591888428,
+            0.339547336101532,
+            0.6790941953659058
+          ],
+          "refValueM": 0.0,
+          "range": [
+            -0.25,
+            1.3
+          ],
+          "composeOrder": 0,
+          "damping": 0.035,
+          "armature": 0.0006,
+          "forcerange": [
+            -2.2,
+            2.2
+          ],
+          "defaultPdGains": {
+            "kp": 8.0,
+            "kd": 0.6
+          }
+        },
+        {
+          "index": 11,
+          "name": "f1_ip_flex",
+          "mjcfJoint": "lh_f1_ip_flex",
+          "bone": "lh_f1_dp",
+          "kind": "rotation",
+          "gltfAxis": [
+            -1.0,
+            2.4586918812019576e-07,
+            -1.7508865823856468e-07
+          ],
+          "mjcfAxisLocal": [
+            -1.0,
+            2.4586918812019576e-07,
+            -1.7508865823856468e-07
+          ],
+          "worldRestAxisMj": [
+            -0.6612424850463867,
+            0.29439616203308105,
+            0.6899921894073486
+          ],
+          "refValueM": 0.0,
+          "range": [
+            -0.2,
+            1.45
+          ],
+          "composeOrder": 0,
+          "damping": 0.025,
+          "armature": 0.0004,
+          "forcerange": [
+            -1.6,
+            1.6
+          ],
+          "defaultPdGains": {
+            "kp": 6.0,
+            "kd": 0.45
+          }
+        },
+        {
+          "index": 12,
+          "name": "f2_mcp_abd",
+          "mjcfJoint": "lh_f2_mcp_abd",
+          "bone": "lh_f2_pp",
+          "kind": "rotation",
+          "gltfAxis": [
+            5.820731396877221e-11,
+            1.4901161193847656e-08,
+            1.0
+          ],
+          "mjcfAxisLocal": [
+            5.820731396877221e-11,
+            1.4901161193847656e-08,
+            1.0
+          ],
+          "worldRestAxisMj": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "refValueM": 0.0,
+          "range": [
+            -0.65,
+            0.65
+          ],
+          "composeOrder": 0,
+          "damping": 0.035,
+          "armature": 0.0007,
+          "forcerange": [
+            -2.2,
+            2.2
+          ],
+          "defaultPdGains": {
+            "kp": 8.5,
+            "kd": 0.65
+          }
+        },
+        {
+          "index": 13,
+          "name": "f2_mcp_flex",
+          "mjcfJoint": "lh_f2_mcp_flex",
+          "bone": "lh_f2_pp",
+          "kind": "rotation",
+          "gltfAxis": [
+            -1.0,
+            -1.49548231576091e-08,
+            -1.5483233539725916e-07
+          ],
+          "mjcfAxisLocal": [
+            -1.0,
+            -1.49548231576091e-08,
+            -1.5483233539725916e-07
+          ],
+          "worldRestAxisMj": [
+            -1.0,
+            0.0,
+            0.0
+          ],
+          "refValueM": 0.0,
+          "range": [
+            -0.55,
+            1.6
+          ],
+          "composeOrder": 1,
+          "damping": 0.035,
+          "armature": 0.0007,
+          "forcerange": [
+            -2.4,
+            2.4
+          ],
+          "defaultPdGains": {
+            "kp": 9.0,
+            "kd": 0.7
+          }
+        },
+        {
+          "index": 14,
+          "name": "f2_pip_flex",
+          "mjcfJoint": "lh_f2_pip_flex",
+          "bone": "lh_f2_mp",
+          "kind": "rotation",
+          "gltfAxis": [
+            -1.0,
+            8.287313058019663e-09,
+            -1.5489054305817263e-07
+          ],
+          "mjcfAxisLocal": [
+            -1.0,
+            8.287313058019663e-09,
+            -1.5489054305817263e-07
+          ],
+          "worldRestAxisMj": [
+            -1.0,
+            0.0,
+            0.0
+          ],
+          "refValueM": 0.0,
+          "range": [
+            0.0,
+            1.92
+          ],
+          "composeOrder": 0,
+          "damping": 0.025,
+          "armature": 0.0005,
+          "forcerange": [
+            -1.8,
+            1.8
+          ],
+          "defaultPdGains": {
+            "kp": 7.0,
+            "kd": 0.5
+          }
+        },
+        {
+          "index": 15,
+          "name": "f2_dip_flex",
+          "mjcfJoint": "lh_f2_dip_flex",
+          "bone": "lh_f2_dp",
+          "kind": "rotation",
+          "gltfAxis": [
+            -1.0,
+            8.287313058019663e-09,
+            -1.5489054305817263e-07
+          ],
+          "mjcfAxisLocal": [
+            -1.0,
+            8.287313058019663e-09,
+            -1.5489054305817263e-07
+          ],
+          "worldRestAxisMj": [
+            -1.0,
+            0.0,
+            0.0
+          ],
+          "refValueM": 0.0,
+          "range": [
+            -0.1,
+            1.45
+          ],
+          "composeOrder": 0,
+          "damping": 0.018,
+          "armature": 0.00035,
+          "forcerange": [
+            -1.2,
+            1.2
+          ],
+          "defaultPdGains": {
+            "kp": 5.0,
+            "kd": 0.35
+          }
+        },
+        {
+          "index": 16,
+          "name": "f3_mcp_abd",
+          "mjcfJoint": "lh_f3_mcp_abd",
+          "bone": "lh_f3_pp",
+          "kind": "rotation",
+          "gltfAxis": [
+            5.820768866904302e-11,
+            1.30385160446167e-08,
+            1.0
+          ],
+          "mjcfAxisLocal": [
+            5.820768866904302e-11,
+            1.30385160446167e-08,
+            1.0
+          ],
+          "worldRestAxisMj": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "refValueM": 0.0,
+          "range": [
+            -0.55,
+            0.55
+          ],
+          "composeOrder": 0,
+          "damping": 0.035,
+          "armature": 0.0007,
+          "forcerange": [
+            -2.2,
+            2.2
+          ],
+          "defaultPdGains": {
+            "kp": 8.5,
+            "kd": 0.65
+          }
+        },
+        {
+          "index": 17,
+          "name": "f3_mcp_flex",
+          "mjcfJoint": "lh_f3_mcp_flex",
+          "bone": "lh_f3_pp",
+          "kind": "rotation",
+          "gltfAxis": [
+            -1.0,
+            1.0207257261640734e-08,
+            -1.5483233539725916e-07
+          ],
+          "mjcfAxisLocal": [
+            -1.0,
+            1.0207257261640734e-08,
+            -1.5483233539725916e-07
+          ],
+          "worldRestAxisMj": [
+            -1.0,
+            0.0,
+            0.0
+          ],
+          "refValueM": 0.0,
+          "range": [
+            -0.55,
+            1.6
+          ],
+          "composeOrder": 1,
+          "damping": 0.035,
+          "armature": 0.0007,
+          "forcerange": [
+            -2.4,
+            2.4
+          ],
+          "defaultPdGains": {
+            "kp": 9.0,
+            "kd": 0.7
+          }
+        },
+        {
+          "index": 18,
+          "name": "f3_pip_flex",
+          "mjcfJoint": "lh_f3_pip_flex",
+          "bone": "lh_f3_mp",
+          "kind": "rotation",
+          "gltfAxis": [
+            -1.0,
+            8.303683962651576e-09,
+            -1.5489054305817263e-07
+          ],
+          "mjcfAxisLocal": [
+            -1.0,
+            8.303683962651576e-09,
+            -1.5489054305817263e-07
+          ],
+          "worldRestAxisMj": [
+            -1.0,
+            0.0,
+            0.0
+          ],
+          "refValueM": 0.0,
+          "range": [
+            0.0,
+            1.92
+          ],
+          "composeOrder": 0,
+          "damping": 0.025,
+          "armature": 0.0005,
+          "forcerange": [
+            -1.8,
+            1.8
+          ],
+          "defaultPdGains": {
+            "kp": 7.0,
+            "kd": 0.5
+          }
+        },
+        {
+          "index": 19,
+          "name": "f3_dip_flex",
+          "mjcfJoint": "lh_f3_dip_flex",
+          "bone": "lh_f3_dp",
+          "kind": "rotation",
+          "gltfAxis": [
+            -1.0,
+            8.303683962651576e-09,
+            -1.5489054305817263e-07
+          ],
+          "mjcfAxisLocal": [
+            -1.0,
+            8.303683962651576e-09,
+            -1.5489054305817263e-07
+          ],
+          "worldRestAxisMj": [
+            -1.0,
+            0.0,
+            0.0
+          ],
+          "refValueM": 0.0,
+          "range": [
+            -0.1,
+            1.45
+          ],
+          "composeOrder": 0,
+          "damping": 0.018,
+          "armature": 0.00035,
+          "forcerange": [
+            -1.2,
+            1.2
+          ],
+          "defaultPdGains": {
+            "kp": 5.0,
+            "kd": 0.35
+          }
+        },
+        {
+          "index": 20,
+          "name": "f4_mcp_abd",
+          "mjcfJoint": "lh_f4_mcp_abd",
+          "bone": "lh_f4_pp",
+          "kind": "rotation",
+          "gltfAxis": [
+            -2.3283067140944524e-10,
+            9.313225746154785e-09,
+            1.0
+          ],
+          "mjcfAxisLocal": [
+            -2.3283067140944524e-10,
+            9.313225746154785e-09,
+            1.0
+          ],
+          "worldRestAxisMj": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "refValueM": 0.0,
+          "range": [
+            -0.55,
+            0.55
+          ],
+          "composeOrder": 0,
+          "damping": 0.035,
+          "armature": 0.0007,
+          "forcerange": [
+            -2.2,
+            2.2
+          ],
+          "defaultPdGains": {
+            "kp": 8.5,
+            "kd": 0.65
+          }
+        },
+        {
+          "index": 21,
+          "name": "f4_mcp_flex",
+          "mjcfJoint": "lh_f4_mcp_flex",
+          "bone": "lh_f4_pp",
+          "kind": "rotation",
+          "gltfAxis": [
+            -1.0,
+            1.8917488020520068e-08,
+            -1.5483233539725916e-07
+          ],
+          "mjcfAxisLocal": [
+            -1.0,
+            1.8917488020520068e-08,
+            -1.5483233539725916e-07
+          ],
+          "worldRestAxisMj": [
+            -1.0,
+            0.0,
+            0.0
+          ],
+          "refValueM": 0.0,
+          "range": [
+            -0.55,
+            1.6
+          ],
+          "composeOrder": 1,
+          "damping": 0.035,
+          "armature": 0.0007,
+          "forcerange": [
+            -2.4,
+            2.4
+          ],
+          "defaultPdGains": {
+            "kp": 9.0,
+            "kd": 0.7
+          }
+        },
+        {
+          "index": 22,
+          "name": "f4_pip_flex",
+          "mjcfJoint": "lh_f4_pip_flex",
+          "bone": "lh_f4_mp",
+          "kind": "rotation",
+          "gltfAxis": [
+            -1.0,
+            2.2962920454006053e-08,
+            -1.545995047536053e-07
+          ],
+          "mjcfAxisLocal": [
+            -1.0,
+            2.2962920454006053e-08,
+            -1.545995047536053e-07
+          ],
+          "worldRestAxisMj": [
+            -1.0,
+            0.0,
+            0.0
+          ],
+          "refValueM": 0.0,
+          "range": [
+            0.0,
+            1.92
+          ],
+          "composeOrder": 0,
+          "damping": 0.025,
+          "armature": 0.0005,
+          "forcerange": [
+            -1.8,
+            1.8
+          ],
+          "defaultPdGains": {
+            "kp": 7.0,
+            "kd": 0.5
+          }
+        },
+        {
+          "index": 23,
+          "name": "f4_dip_flex",
+          "mjcfJoint": "lh_f4_dip_flex",
+          "bone": "lh_f4_dp",
+          "kind": "rotation",
+          "gltfAxis": [
+            -1.0,
+            2.2962920454006053e-08,
+            -1.545995047536053e-07
+          ],
+          "mjcfAxisLocal": [
+            -1.0,
+            2.2962920454006053e-08,
+            -1.545995047536053e-07
+          ],
+          "worldRestAxisMj": [
+            -1.0,
+            0.0,
+            0.0
+          ],
+          "refValueM": 0.0,
+          "range": [
+            -0.1,
+            1.45
+          ],
+          "composeOrder": 0,
+          "damping": 0.018,
+          "armature": 0.00035,
+          "forcerange": [
+            -1.2,
+            1.2
+          ],
+          "defaultPdGains": {
+            "kp": 5.0,
+            "kd": 0.35
+          }
+        },
+        {
+          "index": 24,
+          "name": "f5_mcp_abd",
+          "mjcfJoint": "lh_f5_mcp_abd",
+          "bone": "lh_f5_pp",
+          "kind": "rotation",
+          "gltfAxis": [
+            9.313220750151174e-10,
+            1.1175870895385742e-08,
+            1.0
+          ],
+          "mjcfAxisLocal": [
+            9.313220750151174e-10,
+            1.1175870895385742e-08,
+            1.0
+          ],
+          "worldRestAxisMj": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "refValueM": 0.0,
+          "range": [
+            -0.65,
+            0.65
+          ],
+          "composeOrder": 0,
+          "damping": 0.035,
+          "armature": 0.0007,
+          "forcerange": [
+            -2.2,
+            2.2
+          ],
+          "defaultPdGains": {
+            "kp": 8.5,
+            "kd": 0.65
+          }
+        },
+        {
+          "index": 25,
+          "name": "f5_mcp_flex",
+          "mjcfJoint": "lh_f5_mcp_flex",
+          "bone": "lh_f5_pp",
+          "kind": "rotation",
+          "gltfAxis": [
+            -1.0,
+            2.5960613214692785e-08,
+            -1.5553084153907548e-07
+          ],
+          "mjcfAxisLocal": [
+            -1.0,
+            2.5960613214692785e-08,
+            -1.5553084153907548e-07
+          ],
+          "worldRestAxisMj": [
+            -1.0,
+            0.0,
+            0.0
+          ],
+          "refValueM": 0.0,
+          "range": [
+            -0.55,
+            1.6
+          ],
+          "composeOrder": 1,
+          "damping": 0.035,
+          "armature": 0.0007,
+          "forcerange": [
+            -2.4,
+            2.4
+          ],
+          "defaultPdGains": {
+            "kp": 9.0,
+            "kd": 0.7
+          }
+        },
+        {
+          "index": 26,
+          "name": "f5_pip_flex",
+          "mjcfJoint": "lh_f5_pip_flex",
+          "bone": "lh_f5_mp",
+          "kind": "rotation",
+          "gltfAxis": [
+            -1.0,
+            5.177570372438822e-08,
+            -1.5646216411369096e-07
+          ],
+          "mjcfAxisLocal": [
+            -1.0,
+            5.177570372438822e-08,
+            -1.5646216411369096e-07
+          ],
+          "worldRestAxisMj": [
+            -1.0,
+            0.0,
+            0.0
+          ],
+          "refValueM": 0.0,
+          "range": [
+            0.0,
+            1.92
+          ],
+          "composeOrder": 0,
+          "damping": 0.025,
+          "armature": 0.0005,
+          "forcerange": [
+            -1.8,
+            1.8
+          ],
+          "defaultPdGains": {
+            "kp": 7.0,
+            "kd": 0.5
+          }
+        },
+        {
+          "index": 27,
+          "name": "f5_dip_flex",
+          "mjcfJoint": "lh_f5_dip_flex",
+          "bone": "lh_f5_dp",
+          "kind": "rotation",
+          "gltfAxis": [
+            -1.0,
+            5.177570372438822e-08,
+            -1.5646216411369096e-07
+          ],
+          "mjcfAxisLocal": [
+            -1.0,
+            5.177570372438822e-08,
+            -1.5646216411369096e-07
+          ],
+          "worldRestAxisMj": [
+            -1.0,
+            0.0,
+            0.0
+          ],
+          "refValueM": 0.0,
+          "range": [
+            -0.1,
+            1.45
+          ],
+          "composeOrder": 0,
+          "damping": 0.018,
+          "armature": 0.00035,
+          "forcerange": [
+            -1.2,
+            1.2
+          ],
+          "defaultPdGains": {
+            "kp": 5.0,
+            "kd": 0.35
+          }
+        }
+      ],
+      "sites": {
+        "tip": {
+          "1": {
+            "bone": "lh_f1_dp",
+            "mjcfSite": "lh_f1_tip",
+            "localPosBoneM": [
+              5.587935447692871e-09,
+              0.025959981605410576,
+              1.862645149230957e-08
+            ],
+            "padRadiusM": 0.008
+          },
+          "2": {
+            "bone": "lh_f2_dp",
+            "mjcfSite": "lh_f2_tip",
+            "localPosBoneM": [
+              0.0,
+              0.018000004813075066,
+              1.7399237606241513e-09
+            ],
+            "padRadiusM": 0.0066
+          },
+          "3": {
+            "bone": "lh_f3_dp",
+            "mjcfSite": "lh_f3_tip",
+            "localPosBoneM": [
+              0.0,
+              0.019920004531741142,
+              -1.5127774588563625e-09
+            ],
+            "padRadiusM": 0.0068
+          },
+          "4": {
+            "bone": "lh_f4_dp",
+            "mjcfSite": "lh_f4_tip",
+            "localPosBoneM": [
+              0.0,
+              0.018720000982284546,
+              -4.706919298769208e-09
+            ],
+            "padRadiusM": 0.0064
+          },
+          "5": {
+            "bone": "lh_f5_dp",
+            "mjcfSite": "lh_f5_tip",
+            "localPosBoneM": [
+              2.9802322387695312e-08,
+              0.015359989367425442,
+              4.1126995142803935e-09
+            ],
+            "padRadiusM": 0.0057
+          }
+        },
+        "distal": {
+          "1": {
+            "bone": "lh_f1_dp",
+            "mjcfSite": "lh_f1_distal",
+            "localPosBoneM": [
+              3.725290298461914e-09,
+              -5.587935447692871e-09,
+              1.4901161193847656e-08
+            ]
+          },
+          "2": {
+            "bone": "lh_f2_dp",
+            "mjcfSite": "lh_f2_distal",
+            "localPosBoneM": [
+              0.0,
+              -2.144107558166297e-09,
+              1.7399237606241513e-09
+            ]
+          },
+          "3": {
+            "bone": "lh_f3_dp",
+            "mjcfSite": "lh_f3_distal",
+            "localPosBoneM": [
+              0.0,
+              -1.959056250555591e-09,
+              -1.5127774588563625e-09
+            ]
+          },
+          "4": {
+            "bone": "lh_f4_dp",
+            "mjcfSite": "lh_f4_distal",
+            "localPosBoneM": [
+              0.0,
+              4.6452702795463097e-10,
+              -4.706919298769208e-09
+            ]
+          },
+          "5": {
+            "bone": "lh_f5_dp",
+            "mjcfSite": "lh_f5_distal",
+            "localPosBoneM": [
+              2.9802322387695312e-08,
+              -8.228462355930333e-09,
+              4.1126995142803935e-09
+            ]
+          }
+        }
+      },
+      "wristFade": {
+        "attribute": "COLOR_0",
+        "uvChannel": "TEXCOORD_0",
+        "forearmLengthM": 0.18,
+        "fadeStartDistFromWristM": 0.045,
+        "fadeEndDistFromWristM": 0.175
+      }
+    },
+    "RH": {
+      "glbPath": "/assets/hands/hand-right.glb",
+      "armatureName": "RH_Armature",
+      "meshName": "RH_Mesh",
+      "colorHex": "#007765",
+      "restWristWorldMjM": [
+        0.6499999761581421,
+        -0.2199999988079071,
+        0.054999999701976776
+      ],
+      "restWristProtocolMm": [
+        649.9999761581421,
+        219.9999988079071,
+        54.999999701976776
+      ],
+      "quaternionOrder": "local_right_multiply_in_dof_order",
+      "boneSuffixes": [
+        "forearm",
+        "palm",
+        "cmc4",
+        "cmc5",
+        "f1_mc",
+        "f1_pp",
+        "f1_dp",
+        "f2_pp",
+        "f2_mp",
+        "f2_dp",
+        "f3_pp",
+        "f3_mp",
+        "f3_dp",
+        "f4_pp",
+        "f4_mp",
+        "f4_dp",
+        "f5_pp",
+        "f5_mp",
+        "f5_dp"
+      ],
+      "bones": {
+        "rh_forearm": {
+          "parent": null,
+          "restPosition": [
+            0.6499999761581421,
+            0.054999999701976776,
+            0.2199999988079071
+          ],
+          "restQuaternionXYZW": [
+            0.0,
+            0.7071067690849304,
+            0.7071067690849304,
+            0.0
+          ],
+          "worldRestPositionM": [
+            0.6499999761581421,
+            -0.2199999988079071,
+            0.054999999701976776
+          ],
+          "worldRestQuaternionWXYZ": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "lengthM": 0.18000000233451524,
+          "dofs": [
+            {
+              "index": 0,
+              "name": "wrist_tx",
+              "mjcfJoint": "rh_wrist_tx",
+              "bone": "rh_forearm",
+              "kind": "translation",
+              "gltfAxis": [
+                1.0,
+                0.0,
+                -0.0
+              ],
+              "mjcfAxisLocal": [
+                -1.0,
+                0.0,
+                0.0
+              ],
+              "worldRestAxisMj": [
+                1.0,
+                0.0,
+                0.0
+              ],
+              "refValueM": 0.6499999761581421,
+              "range": [
+                -0.2,
+                1.45
+              ],
+              "composeOrder": 0,
+              "damping": 6.5,
+              "armature": 0.025,
+              "forcerange": [
+                -120.0,
+                120.0
+              ],
+              "defaultPdGains": {
+                "kp": 260.0,
+                "kd": 32.0
+              }
+            },
+            {
+              "index": 1,
+              "name": "wrist_ty",
+              "mjcfJoint": "rh_wrist_ty",
+              "bone": "rh_forearm",
+              "kind": "translation",
+              "gltfAxis": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "mjcfAxisLocal": [
+                0.0,
+                1.0,
+                0.0
+              ],
+              "worldRestAxisMj": [
+                0.0,
+                -1.0,
+                0.0
+              ],
+              "refValueM": 0.2199999988079071,
+              "range": [
+                -0.1,
+                0.45
+              ],
+              "composeOrder": 1,
+              "damping": 6.5,
+              "armature": 0.025,
+              "forcerange": [
+                -120.0,
+                120.0
+              ],
+              "defaultPdGains": {
+                "kp": 260.0,
+                "kd": 32.0
+              }
+            },
+            {
+              "index": 2,
+              "name": "wrist_tz",
+              "mjcfJoint": "rh_wrist_tz",
+              "bone": "rh_forearm",
+              "kind": "translation",
+              "gltfAxis": [
+                0.0,
+                1.0,
+                -0.0
+              ],
+              "mjcfAxisLocal": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "worldRestAxisMj": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "refValueM": 0.054999999701976776,
+              "range": [
+                -0.015,
+                0.28
+              ],
+              "composeOrder": 2,
+              "damping": 6.5,
+              "armature": 0.025,
+              "forcerange": [
+                -120.0,
+                120.0
+              ],
+              "defaultPdGains": {
+                "kp": 280.0,
+                "kd": 34.0
+              }
+            },
+            {
+              "index": 3,
+              "name": "forearm_roll",
+              "mjcfJoint": "rh_forearm_roll",
+              "bone": "rh_forearm",
+              "kind": "rotation",
+              "gltfAxis": [
+                0.0,
+                1.0,
+                0.0
+              ],
+              "mjcfAxisLocal": [
+                0.0,
+                1.0,
+                0.0
+              ],
+              "worldRestAxisMj": [
+                0.0,
+                -1.0,
+                0.0
+              ],
+              "refValueM": 0.0,
+              "range": [
+                -1.2,
+                1.2
+              ],
+              "composeOrder": 3,
+              "damping": 0.25,
+              "armature": 0.004,
+              "forcerange": [
+                -10.0,
+                10.0
+              ],
+              "defaultPdGains": {
+                "kp": 28.0,
+                "kd": 2.4
+              }
+            }
+          ]
+        },
+        "rh_palm": {
+          "parent": "rh_forearm",
+          "restPosition": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "restQuaternionXYZW": [
+            8.200948650483042e-05,
+            -0.012816039845347404,
+            -0.9998973608016968,
+            0.006409246940165758
+          ],
+          "worldRestPositionM": [
+            0.6499999761581421,
+            -0.2199999988079071,
+            0.054999999701976776
+          ],
+          "worldRestQuaternionWXYZ": [
+            0.9998973608016968,
+            0.012816039845347404,
+            8.200948650483042e-05,
+            0.006409247871488333
+          ],
+          "lengthM": 0.07803205494380162,
+          "dofs": [
+            {
+              "index": 4,
+              "name": "wrist_pitch",
+              "mjcfJoint": "rh_wrist_pitch",
+              "bone": "rh_palm",
+              "kind": "rotation",
+              "gltfAxis": [
+                -0.9999178647994995,
+                0.012815076857805252,
+                -0.0003282069228589535
+              ],
+              "mjcfAxisLocal": [
+                -0.9999178647994995,
+                0.012815076857805252,
+                -0.0003282069228589535
+              ],
+              "worldRestAxisMj": [
+                -1.0,
+                0.0,
+                0.0
+              ],
+              "refValueM": 0.0,
+              "range": [
+                -0.85,
+                0.95
+              ],
+              "composeOrder": 0,
+              "damping": 0.18,
+              "armature": 0.0025,
+              "forcerange": [
+                -8.0,
+                8.0
+              ],
+              "defaultPdGains": {
+                "kp": 24.0,
+                "kd": 2.0
+              }
+            },
+            {
+              "index": 5,
+              "name": "wrist_yaw",
+              "mjcfJoint": "rh_wrist_yaw",
+              "bone": "rh_palm",
+              "kind": "rotation",
+              "gltfAxis": [
+                -2.0291190594434738e-07,
+                -0.025630509480834007,
+                -0.9996715188026428
+              ],
+              "mjcfAxisLocal": [
+                -2.0291190594434738e-07,
+                -0.025630509480834007,
+                -0.9996715188026428
+              ],
+              "worldRestAxisMj": [
+                0.0,
+                0.0,
+                -1.0
+              ],
+              "refValueM": 0.0,
+              "range": [
+                -0.65,
+                0.65
+              ],
+              "composeOrder": 1,
+              "damping": 0.18,
+              "armature": 0.0025,
+              "forcerange": [
+                -8.0,
+                8.0
+              ],
+              "defaultPdGains": {
+                "kp": 24.0,
+                "kd": 2.0
+              }
+            }
+          ]
+        },
+        "rh_cmc4": {
+          "parent": "rh_palm",
+          "restPosition": [
+            0.009306913241744041,
+            0.023849181830883026,
+            -0.001611795392818749
+          ],
+          "restQuaternionXYZW": [
+            -0.0029955182690173388,
+            -0.0023729761596769094,
+            -0.10488727688789368,
+            0.9944767951965332
+          ],
+          "worldRestPositionM": [
+            0.6589999794960022,
+            -0.19599999487400055,
+            0.05400000512599945
+          ],
+          "worldRestQuaternionWXYZ": [
+            0.995085597038269,
+            0.009756657294929028,
+            -0.0009661357034929097,
+            -0.09853284060955048
+          ],
+          "lengthM": 0.050999995256624894,
+          "dofs": [
+            {
+              "index": 6,
+              "name": "cmc4_flex",
+              "mjcfJoint": "rh_cmc4_flex",
+              "bone": "rh_cmc4",
+              "kind": "rotation",
+              "gltfAxis": [
+                -0.9221147298812866,
+                -0.17771805822849274,
+                0.34368687868118286
+              ],
+              "mjcfAxisLocal": [
+                -0.9221147298812866,
+                -0.17771805822849274,
+                0.34368687868118286
+              ],
+              "worldRestAxisMj": [
+                -0.9403762817382812,
+                0.0,
+                0.3401361107826233
+              ],
+              "refValueM": 0.0,
+              "range": [
+                -0.08,
+                0.42
+              ],
+              "composeOrder": 0,
+              "damping": 0.06,
+              "armature": 0.0012,
+              "forcerange": [
+                -3.0,
+                3.0
+              ],
+              "defaultPdGains": {
+                "kp": 10.0,
+                "kd": 0.8
+              }
+            }
+          ]
+        },
+        "rh_cmc5": {
+          "parent": "rh_palm",
+          "restPosition": [
+            0.018280502408742905,
+            0.021683400496840477,
+            -0.0035569295287132263
+          ],
+          "restQuaternionXYZW": [
+            -0.022948168218135834,
+            -0.0004690161149483174,
+            -0.22663235664367676,
+            0.9737099409103394
+          ],
+          "worldRestPositionM": [
+            0.6679999828338623,
+            -0.1979999989271164,
+            0.052000001072883606
+          ],
+          "worldRestQuaternionWXYZ": [
+            0.9753566384315491,
+            -0.010482282377779484,
+            0.002368335844948888,
+            -0.2203724980354309
+          ],
+          "lengthM": 0.046529561532399025,
+          "dofs": [
+            {
+              "index": 7,
+              "name": "cmc5_flex",
+              "mjcfJoint": "rh_cmc5_flex",
+              "bone": "rh_cmc5",
+              "kind": "rotation",
+              "gltfAxis": [
+                -0.8312554955482483,
+                -0.4041321575641632,
+                0.38169556856155396
+              ],
+              "mjcfAxisLocal": [
+                -0.8312554955482483,
+                -0.4041321575641632,
+                0.38169556856155396
+              ],
+              "worldRestAxisMj": [
+                -0.9206908345222473,
+                0.0,
+                0.39029285311698914
+              ],
+              "refValueM": 0.0,
+              "range": [
+                -0.08,
+                0.55
+              ],
+              "composeOrder": 0,
+              "damping": 0.06,
+              "armature": 0.0012,
+              "forcerange": [
+                -3.0,
+                3.0
+              ],
+              "defaultPdGains": {
+                "kp": 10.0,
+                "kd": 0.8
+              }
+            }
+          ]
+        },
+        "rh_f1_mc": {
+          "parent": "rh_palm",
+          "restPosition": [
+            -0.02369033917784691,
+            0.024092664942145348,
+            -0.008620331063866615
+          ],
+          "restQuaternionXYZW": [
+            0.027239887043833733,
+            -0.3118695616722107,
+            0.34390226006507874,
+            0.885283350944519
+          ],
+          "worldRestPositionM": [
+            0.6260000467300415,
+            -0.19599999487400055,
+            0.04699999839067459
+          ],
+          "worldRestQuaternionWXYZ": [
+            0.8826648592948914,
+            0.040609944611787796,
+            -0.3159978687763214,
+            0.3455418348312378
+          ],
+          "lengthM": 0.04099998981486198,
+          "dofs": [
+            {
+              "index": 8,
+              "name": "f1_cmc_abd",
+              "mjcfJoint": "rh_f1_cmc_abd",
+              "bone": "rh_f1_mc",
+              "kind": "rotation",
+              "gltfAxis": [
+                0.585905134677887,
+                -0.1466909497976303,
+                0.7969924807548523
+              ],
+              "mjcfAxisLocal": [
+                0.585905134677887,
+                -0.1466909497976303,
+                0.7969924807548523
+              ],
+              "worldRestAxisMj": [
+                0.0,
+                0.0,
+                1.0
+              ],
+              "refValueM": 0.0,
+              "range": [
+                -1.15,
+                0.95
+              ],
+              "composeOrder": 0,
+              "damping": 0.05,
+              "armature": 0.001,
+              "forcerange": [
+                -3.5,
+                3.5
+              ],
+              "defaultPdGains": {
+                "kp": 11.0,
+                "kd": 0.9
+              }
+            },
+            {
+              "index": 9,
+              "name": "f1_cmc_flex",
+              "mjcfJoint": "rh_f1_cmc_flex",
+              "bone": "rh_f1_mc",
+              "kind": "rotation",
+              "gltfAxis": [
+                -1.0,
+                5.960465188081798e-08,
+                1.4901162970204496e-08
+              ],
+              "mjcfAxisLocal": [
+                -1.0,
+                5.960465188081798e-08,
+                1.4901162970204496e-08
+              ],
+              "worldRestAxisMj": [
+                -0.5614925026893616,
+                -0.5843297839164734,
+                -0.5859052538871765
+              ],
+              "refValueM": 0.0,
+              "range": [
+                -0.65,
+                1.15
+              ],
+              "composeOrder": 1,
+              "damping": 0.05,
+              "armature": 0.001,
+              "forcerange": [
+                -3.5,
+                3.5
+              ],
+              "defaultPdGains": {
+                "kp": 11.0,
+                "kd": 0.9
+              }
+            }
+          ]
+        },
+        "rh_f1_pp": {
+          "parent": "rh_f1_mc",
+          "restPosition": [
+            -2.60770320892334e-08,
+            0.04100000113248825,
+            -3.725290298461914e-09
+          ],
+          "restQuaternionXYZW": [
+            -0.09320534020662308,
+            -0.03707655519247055,
+            -0.1333037167787552,
+            0.9859859347343445
+          ],
+          "worldRestPositionM": [
+            0.5999379754066467,
+            -0.1649259626865387,
+            0.04098566994071007
+          ],
+          "worldRestQuaternionWXYZ": [
+            0.9084259867668152,
+            0.012706956826150417,
+            -0.371088445186615,
+            0.19207848608493805
+          ],
+          "lengthM": 0.03304000376344706,
+          "dofs": [
+            {
+              "index": 10,
+              "name": "f1_mcp_flex",
+              "mjcfJoint": "rh_f1_mcp_flex",
+              "bone": "rh_f1_pp",
+              "kind": "rotation",
+              "gltfAxis": [
+                -1.0,
+                5.960465188081798e-08,
+                2.1606686573250045e-07
+              ],
+              "mjcfAxisLocal": [
+                -1.0,
+                5.960465188081798e-08,
+                2.1606686573250045e-07
+              ],
+              "worldRestAxisMj": [
+                -0.6507985591888428,
+                -0.339547336101532,
+                -0.6790941953659058
+              ],
+              "refValueM": 0.0,
+              "range": [
+                -0.25,
+                1.3
+              ],
+              "composeOrder": 0,
+              "damping": 0.035,
+              "armature": 0.0006,
+              "forcerange": [
+                -2.2,
+                2.2
+              ],
+              "defaultPdGains": {
+                "kp": 8.0,
+                "kd": 0.6
+              }
+            }
+          ]
+        },
+        "rh_f1_dp": {
+          "parent": "rh_f1_pp",
+          "restPosition": [
+            0.0,
+            0.03304000198841095,
+            1.6763806343078613e-08
+          ],
+          "restQuaternionXYZW": [
+            -0.01824958622455597,
+            -0.0037634281907230616,
+            -0.02350359596312046,
+            0.9995501041412354
+          ],
+          "worldRestPositionM": [
+            0.5880961418151855,
+            -0.13433459401130676,
+            0.037038397043943405
+          ],
+          "worldRestQuaternionWXYZ": [
+            0.9113672375679016,
+            0.005567635875195265,
+            -0.377547025680542,
+            0.1638207584619522
+          ],
+          "lengthM": 0.025960002760550892,
+          "dofs": [
+            {
+              "index": 11,
+              "name": "f1_ip_flex",
+              "mjcfJoint": "rh_f1_ip_flex",
+              "bone": "rh_f1_dp",
+              "kind": "rotation",
+              "gltfAxis": [
+                -1.0,
+                0.0,
+                2.793968292280624e-07
+              ],
+              "mjcfAxisLocal": [
+                -1.0,
+                0.0,
+                2.793968292280624e-07
+              ],
+              "worldRestAxisMj": [
+                -0.6612421870231628,
+                -0.29439762234687805,
+                -0.6899918913841248
+              ],
+              "refValueM": 0.0,
+              "range": [
+                -0.2,
+                1.45
+              ],
+              "composeOrder": 0,
+              "damping": 0.025,
+              "armature": 0.0004,
+              "forcerange": [
+                -1.6,
+                1.6
+              ],
+              "defaultPdGains": {
+                "kp": 6.0,
+                "kd": 0.45
+              }
+            }
+          ]
+        },
+        "rh_f2_pp": {
+          "parent": "rh_palm",
+          "restPosition": [
+            -0.021049637347459793,
+            0.07427717000246048,
+            -0.0009040521690621972
+          ],
+          "restQuaternionXYZW": [
+            -0.01281603705137968,
+            -8.20480563561432e-05,
+            -0.006409238558262587,
+            0.9998973608016968
+          ],
+          "worldRestPositionM": [
+            0.6279999613761902,
+            -0.1459999978542328,
+            0.0559999980032444
+          ],
+          "worldRestQuaternionWXYZ": [
+            1.0,
+            3.259628122975755e-09,
+            -3.869354259222746e-08,
+            9.54923962126486e-09
+          ],
+          "lengthM": 0.0345000022808494,
+          "dofs": [
+            {
+              "index": 12,
+              "name": "f2_mcp_abd",
+              "mjcfJoint": "rh_f2_mcp_abd",
+              "bone": "rh_f2_pp",
+              "kind": "rotation",
+              "gltfAxis": [
+                5.820731396877221e-11,
+                -1.4901161193847656e-08,
+                -1.0
+              ],
+              "mjcfAxisLocal": [
+                5.820731396877221e-11,
+                -1.4901161193847656e-08,
+                -1.0
+              ],
+              "worldRestAxisMj": [
+                0.0,
+                0.0,
+                -1.0
+              ],
+              "refValueM": 0.0,
+              "range": [
+                -0.65,
+                0.65
+              ],
+              "composeOrder": 0,
+              "damping": 0.035,
+              "armature": 0.0007,
+              "forcerange": [
+                -2.2,
+                2.2
+              ],
+              "defaultPdGains": {
+                "kp": 8.5,
+                "kd": 0.65
+              }
+            },
+            {
+              "index": 13,
+              "name": "f2_mcp_flex",
+              "mjcfJoint": "rh_f2_mcp_flex",
+              "bone": "rh_f2_pp",
+              "kind": "rotation",
+              "gltfAxis": [
+                -1.0,
+                1.49548231576091e-08,
+                1.5483233539725916e-07
+              ],
+              "mjcfAxisLocal": [
+                -1.0,
+                1.49548231576091e-08,
+                1.5483233539725916e-07
+              ],
+              "worldRestAxisMj": [
+                -1.0,
+                0.0,
+                0.0
+              ],
+              "refValueM": 0.0,
+              "range": [
+                -0.55,
+                1.6
+              ],
+              "composeOrder": 1,
+              "damping": 0.035,
+              "armature": 0.0007,
+              "forcerange": [
+                -2.4,
+                2.4
+              ],
+              "defaultPdGains": {
+                "kp": 9.0,
+                "kd": 0.7
+              }
+            }
+          ]
+        },
+        "rh_f2_mp": {
+          "parent": "rh_f2_pp",
+          "restPosition": [
+            -2.5947577420026846e-09,
+            0.034500010311603546,
+            -5.848405648656296e-10
+          ],
+          "restQuaternionXYZW": [
+            9.313206872363367e-10,
+            -2.9103833926180656e-11,
+            -1.162106855190359e-08,
+            1.0
+          ],
+          "worldRestPositionM": [
+            0.6279999613761902,
+            -0.11149999499320984,
+            0.0559999980032444
+          ],
+          "worldRestQuaternionWXYZ": [
+            1.0,
+            4.190949809412814e-09,
+            -3.872264642268419e-08,
+            -2.0718289306387305e-09
+          ],
+          "lengthM": 0.02250000805283442,
+          "dofs": [
+            {
+              "index": 14,
+              "name": "f2_pip_flex",
+              "mjcfJoint": "rh_f2_pip_flex",
+              "bone": "rh_f2_mp",
+              "kind": "rotation",
+              "gltfAxis": [
+                -1.0,
+                -8.287313058019663e-09,
+                1.5489054305817263e-07
+              ],
+              "mjcfAxisLocal": [
+                -1.0,
+                -8.287313058019663e-09,
+                1.5489054305817263e-07
+              ],
+              "worldRestAxisMj": [
+                -1.0,
+                0.0,
+                0.0
+              ],
+              "refValueM": 0.0,
+              "range": [
+                0.0,
+                1.92
+              ],
+              "composeOrder": 0,
+              "damping": 0.025,
+              "armature": 0.0005,
+              "forcerange": [
+                -1.8,
+                1.8
+              ],
+              "defaultPdGains": {
+                "kp": 7.0,
+                "kd": 0.5
+              }
+            }
+          ]
+        },
+        "rh_f2_dp": {
+          "parent": "rh_f2_mp",
+          "restPosition": [
+            0.0,
+            0.02250000648200512,
+            -4.1370640246896073e-10
+          ],
+          "restQuaternionXYZW": [
+            4.198307722750514e-27,
+            -3.4694461247730016e-18,
+            -1.696802869719416e-17,
+            1.0
+          ],
+          "worldRestPositionM": [
+            0.6279999613761902,
+            -0.08899998664855957,
+            0.0559999980032444
+          ],
+          "worldRestQuaternionWXYZ": [
+            1.0,
+            4.190949809412814e-09,
+            -3.872264642268419e-08,
+            -2.0718289306387305e-09
+          ],
+          "lengthM": 0.018000006280579645,
+          "dofs": [
+            {
+              "index": 15,
+              "name": "f2_dip_flex",
+              "mjcfJoint": "rh_f2_dip_flex",
+              "bone": "rh_f2_dp",
+              "kind": "rotation",
+              "gltfAxis": [
+                -1.0,
+                -8.287313058019663e-09,
+                1.5489054305817263e-07
+              ],
+              "mjcfAxisLocal": [
+                -1.0,
+                -8.287313058019663e-09,
+                1.5489054305817263e-07
+              ],
+              "worldRestAxisMj": [
+                -1.0,
+                0.0,
+                0.0
+              ],
+              "refValueM": 0.0,
+              "range": [
+                -0.1,
+                1.45
+              ],
+              "composeOrder": 0,
+              "damping": 0.018,
+              "armature": 0.00035,
+              "forcerange": [
+                -1.2,
+                1.2
+              ],
+              "defaultPdGains": {
+                "kp": 5.0,
+                "kd": 0.35
+              }
+            }
+          ]
+        },
+        "rh_f3_pp": {
+          "parent": "rh_palm",
+          "restPosition": [
+            -6.072794178635377e-08,
+            0.07803205400705338,
+            -3.041350282728672e-09
+          ],
+          "restQuaternionXYZW": [
+            -0.012816037982702255,
+            -8.20482091512531e-05,
+            -0.006409250665456057,
+            0.9998973608016968
+          ],
+          "worldRestPositionM": [
+            0.6489999890327454,
+            -0.1419999897480011,
+            0.05700000002980232
+          ],
+          "worldRestQuaternionWXYZ": [
+            1.0,
+            2.3283055483602766e-09,
+            -3.869354259222746e-08,
+            -3.027707862202078e-09
+          ],
+          "lengthM": 0.03817999364266891,
+          "dofs": [
+            {
+              "index": 16,
+              "name": "f3_mcp_abd",
+              "mjcfJoint": "rh_f3_mcp_abd",
+              "bone": "rh_f3_pp",
+              "kind": "rotation",
+              "gltfAxis": [
+                5.820768866904302e-11,
+                -1.30385160446167e-08,
+                -1.0
+              ],
+              "mjcfAxisLocal": [
+                5.820768866904302e-11,
+                -1.30385160446167e-08,
+                -1.0
+              ],
+              "worldRestAxisMj": [
+                0.0,
+                0.0,
+                -1.0
+              ],
+              "refValueM": 0.0,
+              "range": [
+                -0.55,
+                0.55
+              ],
+              "composeOrder": 0,
+              "damping": 0.035,
+              "armature": 0.0007,
+              "forcerange": [
+                -2.2,
+                2.2
+              ],
+              "defaultPdGains": {
+                "kp": 8.5,
+                "kd": 0.65
+              }
+            },
+            {
+              "index": 17,
+              "name": "f3_mcp_flex",
+              "mjcfJoint": "rh_f3_mcp_flex",
+              "bone": "rh_f3_pp",
+              "kind": "rotation",
+              "gltfAxis": [
+                -1.0,
+                -1.0207257261640734e-08,
+                1.5483233539725916e-07
+              ],
+              "mjcfAxisLocal": [
+                -1.0,
+                -1.0207257261640734e-08,
+                1.5483233539725916e-07
+              ],
+              "worldRestAxisMj": [
+                -1.0,
+                0.0,
+                0.0
+              ],
+              "refValueM": 0.0,
+              "range": [
+                -0.55,
+                1.6
+              ],
+              "composeOrder": 1,
+              "damping": 0.035,
+              "armature": 0.0007,
+              "forcerange": [
+                -2.4,
+                2.4
+              ],
+              "defaultPdGains": {
+                "kp": 9.0,
+                "kd": 0.7
+              }
+            }
+          ]
+        },
+        "rh_f3_mp": {
+          "parent": "rh_f3_pp",
+          "restPosition": [
+            1.9431112274759244e-10,
+            0.03818000108003616,
+            -2.901044404701736e-10
+          ],
+          "restQuaternionXYZW": [
+            1.8626450382086546e-09,
+            -2.9103818313669372e-11,
+            9.517862054053694e-10,
+            1.0
+          ],
+          "worldRestPositionM": [
+            0.6489999890327454,
+            -0.10381999611854553,
+            0.05700000002980232
+          ],
+          "worldRestQuaternionWXYZ": [
+            1.0,
+            4.190950697591234e-09,
+            -3.872264642268419e-08,
+            -2.0759216567967087e-09
+          ],
+          "lengthM": 0.024900003865582335,
+          "dofs": [
+            {
+              "index": 18,
+              "name": "f3_pip_flex",
+              "mjcfJoint": "rh_f3_pip_flex",
+              "bone": "rh_f3_mp",
+              "kind": "rotation",
+              "gltfAxis": [
+                -1.0,
+                -8.303683962651576e-09,
+                1.5489054305817263e-07
+              ],
+              "mjcfAxisLocal": [
+                -1.0,
+                -8.303683962651576e-09,
+                1.5489054305817263e-07
+              ],
+              "worldRestAxisMj": [
+                -1.0,
+                0.0,
+                0.0
+              ],
+              "refValueM": 0.0,
+              "range": [
+                0.0,
+                1.92
+              ],
+              "composeOrder": 0,
+              "damping": 0.025,
+              "armature": 0.0005,
+              "forcerange": [
+                -1.8,
+                1.8
+              ],
+              "defaultPdGains": {
+                "kp": 7.0,
+                "kd": 0.5
+              }
+            }
+          ]
+        },
+        "rh_f3_dp": {
+          "parent": "rh_f3_mp",
+          "restPosition": [
+            0.0,
+            0.024900002405047417,
+            5.88755710850819e-11
+          ],
+          "restQuaternionXYZW": [
+            8.396632393684539e-27,
+            -3.4694461247730016e-18,
+            -1.6940817763763617e-17,
+            1.0
+          ],
+          "worldRestPositionM": [
+            0.6489999890327454,
+            -0.07891999185085297,
+            0.05700000002980232
+          ],
+          "worldRestQuaternionWXYZ": [
+            1.0,
+            4.190950697591234e-09,
+            -3.872264642268419e-08,
+            -2.0759216567967087e-09
+          ],
+          "lengthM": 0.0199200065112885,
+          "dofs": [
+            {
+              "index": 19,
+              "name": "f3_dip_flex",
+              "mjcfJoint": "rh_f3_dip_flex",
+              "bone": "rh_f3_dp",
+              "kind": "rotation",
+              "gltfAxis": [
+                -1.0,
+                -8.303683962651576e-09,
+                1.5489054305817263e-07
+              ],
+              "mjcfAxisLocal": [
+                -1.0,
+                -8.303683962651576e-09,
+                1.5489054305817263e-07
+              ],
+              "worldRestAxisMj": [
+                -1.0,
+                0.0,
+                0.0
+              ],
+              "refValueM": 0.0,
+              "range": [
+                -0.1,
+                1.45
+              ],
+              "composeOrder": 0,
+              "damping": 0.018,
+              "armature": 0.00035,
+              "forcerange": [
+                -1.2,
+                1.2
+              ],
+              "defaultPdGains": {
+                "kp": 5.0,
+                "kd": 0.35
+              }
+            }
+          ]
+        },
+        "rh_f4_pp": {
+          "parent": "rh_cmc4",
+          "restPosition": [
+            -6.343238112549443e-08,
+            0.05100000277161598,
+            -1.6298145055770874e-09
+          ],
+          "restQuaternionXYZW": [
+            -0.009756647050380707,
+            0.0009660974610596895,
+            0.09853282570838928,
+            0.9950854778289795
+          ],
+          "worldRestPositionM": [
+            0.668999969959259,
+            -0.1459999978542328,
+            0.055000003427267075
+          ],
+          "worldRestQuaternionWXYZ": [
+            1.0,
+            1.8626447051417472e-09,
+            -3.876630216836929e-08,
+            -3.7180143408477306e-09
+          ],
+          "lengthM": 0.03588000017615565,
+          "dofs": [
+            {
+              "index": 20,
+              "name": "f4_mcp_abd",
+              "mjcfJoint": "rh_f4_mcp_abd",
+              "bone": "rh_f4_pp",
+              "kind": "rotation",
+              "gltfAxis": [
+                -2.3283067140944524e-10,
+                -9.313225746154785e-09,
+                -1.0
+              ],
+              "mjcfAxisLocal": [
+                -2.3283067140944524e-10,
+                -9.313225746154785e-09,
+                -1.0
+              ],
+              "worldRestAxisMj": [
+                0.0,
+                0.0,
+                -1.0
+              ],
+              "refValueM": 0.0,
+              "range": [
+                -0.55,
+                0.55
+              ],
+              "composeOrder": 0,
+              "damping": 0.035,
+              "armature": 0.0007,
+              "forcerange": [
+                -2.2,
+                2.2
+              ],
+              "defaultPdGains": {
+                "kp": 8.5,
+                "kd": 0.65
+              }
+            },
+            {
+              "index": 21,
+              "name": "f4_mcp_flex",
+              "mjcfJoint": "rh_f4_mcp_flex",
+              "bone": "rh_f4_pp",
+              "kind": "rotation",
+              "gltfAxis": [
+                -1.0,
+                -1.8917488020520068e-08,
+                1.5483233539725916e-07
+              ],
+              "mjcfAxisLocal": [
+                -1.0,
+                -1.8917488020520068e-08,
+                1.5483233539725916e-07
+              ],
+              "worldRestAxisMj": [
+                -1.0,
+                0.0,
+                0.0
+              ],
+              "refValueM": 0.0,
+              "range": [
+                -0.55,
+                1.6
+              ],
+              "composeOrder": 1,
+              "damping": 0.035,
+              "armature": 0.0007,
+              "forcerange": [
+                -2.4,
+                2.4
+              ],
+              "defaultPdGains": {
+                "kp": 9.0,
+                "kd": 0.7
+              }
+            }
+          ]
+        },
+        "rh_f4_mp": {
+          "parent": "rh_f4_pp",
+          "restPosition": [
+            -4.326773384022431e-10,
+            0.03587999939918518,
+            5.20186338448525e-10
+          ],
+          "restQuaternionXYZW": [
+            9.313221305262687e-10,
+            1.1641532182693481e-10,
+            -2.0227162167429924e-09,
+            1.0
+          ],
+          "worldRestPositionM": [
+            0.668999969959259,
+            -0.11011999845504761,
+            0.055000003427267075
+          ],
+          "worldRestQuaternionWXYZ": [
+            1.0,
+            2.793966835668016e-09,
+            -3.864988684654236e-08,
+            -5.740730557590723e-09
+          ],
+          "lengthM": 0.023399993569307484,
+          "dofs": [
+            {
+              "index": 22,
+              "name": "f4_pip_flex",
+              "mjcfJoint": "rh_f4_pip_flex",
+              "bone": "rh_f4_mp",
+              "kind": "rotation",
+              "gltfAxis": [
+                -1.0,
+                -2.2962920454006053e-08,
+                1.545995047536053e-07
+              ],
+              "mjcfAxisLocal": [
+                -1.0,
+                -2.2962920454006053e-08,
+                1.545995047536053e-07
+              ],
+              "worldRestAxisMj": [
+                -1.0,
+                0.0,
+                0.0
+              ],
+              "refValueM": 0.0,
+              "range": [
+                0.0,
+                1.92
+              ],
+              "composeOrder": 0,
+              "damping": 0.025,
+              "armature": 0.0005,
+              "forcerange": [
+                -1.8,
+                1.8
+              ],
+              "defaultPdGains": {
+                "kp": 7.0,
+                "kd": 0.5
+              }
+            }
+          ]
+        },
+        "rh_f4_dp": {
+          "parent": "rh_f4_mp",
+          "restPosition": [
+            0.0,
+            0.023399995639920235,
+            8.810658869151666e-10
+          ],
+          "restQuaternionXYZW": [
+            -2.7755568998184013e-17,
+            1.0408338374319005e-17,
+            -1.2251616897984209e-17,
+            1.0
+          ],
+          "worldRestPositionM": [
+            0.668999969959259,
+            -0.08672000467777252,
+            0.055000003427267075
+          ],
+          "worldRestQuaternionWXYZ": [
+            1.0,
+            2.793966835668016e-09,
+            -3.864988684654236e-08,
+            -5.740730557590723e-09
+          ],
+          "lengthM": 0.01872000098093235,
+          "dofs": [
+            {
+              "index": 23,
+              "name": "f4_dip_flex",
+              "mjcfJoint": "rh_f4_dip_flex",
+              "bone": "rh_f4_dp",
+              "kind": "rotation",
+              "gltfAxis": [
+                -1.0,
+                -2.2962920454006053e-08,
+                1.545995047536053e-07
+              ],
+              "mjcfAxisLocal": [
+                -1.0,
+                -2.2962920454006053e-08,
+                1.545995047536053e-07
+              ],
+              "worldRestAxisMj": [
+                -1.0,
+                0.0,
+                0.0
+              ],
+              "refValueM": 0.0,
+              "range": [
+                -0.1,
+                1.45
+              ],
+              "composeOrder": 0,
+              "damping": 0.018,
+              "armature": 0.00035,
+              "forcerange": [
+                -1.2,
+                1.2
+              ],
+              "defaultPdGains": {
+                "kp": 5.0,
+                "kd": 0.35
+              }
+            }
+          ]
+        },
+        "rh_f5_pp": {
+          "parent": "rh_cmc5",
+          "restPosition": [
+            -1.4758668953618326e-08,
+            0.04652957245707512,
+            -5.3551048040390015e-09
+          ],
+          "restQuaternionXYZW": [
+            0.010482302866876125,
+            -0.002368371468037367,
+            0.2203724980354309,
+            0.9753566384315491
+          ],
+          "worldRestPositionM": [
+            0.687999963760376,
+            -0.15599998831748962,
+            0.050999999046325684
+          ],
+          "worldRestQuaternionWXYZ": [
+            1.0,
+            3.25962834502036e-09,
+            -3.864987618840132e-08,
+            -3.637845580328758e-11
+          ],
+          "lengthM": 0.02943998589492632,
+          "dofs": [
+            {
+              "index": 24,
+              "name": "f5_mcp_abd",
+              "mjcfJoint": "rh_f5_mcp_abd",
+              "bone": "rh_f5_pp",
+              "kind": "rotation",
+              "gltfAxis": [
+                9.313220750151174e-10,
+                -1.1175870895385742e-08,
+                -1.0
+              ],
+              "mjcfAxisLocal": [
+                9.313220750151174e-10,
+                -1.1175870895385742e-08,
+                -1.0
+              ],
+              "worldRestAxisMj": [
+                0.0,
+                0.0,
+                -1.0
+              ],
+              "refValueM": 0.0,
+              "range": [
+                -0.65,
+                0.65
+              ],
+              "composeOrder": 0,
+              "damping": 0.035,
+              "armature": 0.0007,
+              "forcerange": [
+                -2.2,
+                2.2
+              ],
+              "defaultPdGains": {
+                "kp": 8.5,
+                "kd": 0.65
+              }
+            },
+            {
+              "index": 25,
+              "name": "f5_mcp_flex",
+              "mjcfJoint": "rh_f5_mcp_flex",
+              "bone": "rh_f5_pp",
+              "kind": "rotation",
+              "gltfAxis": [
+                -1.0,
+                -2.5960613214692785e-08,
+                1.5553084153907548e-07
+              ],
+              "mjcfAxisLocal": [
+                -1.0,
+                -2.5960613214692785e-08,
+                1.5553084153907548e-07
+              ],
+              "worldRestAxisMj": [
+                -1.0,
+                0.0,
+                0.0
+              ],
+              "refValueM": 0.0,
+              "range": [
+                -0.55,
+                1.6
+              ],
+              "composeOrder": 1,
+              "damping": 0.035,
+              "armature": 0.0007,
+              "forcerange": [
+                -2.4,
+                2.4
+              ],
+              "defaultPdGains": {
+                "kp": 9.0,
+                "kd": 0.7
+              }
+            }
+          ]
+        },
+        "rh_f5_mp": {
+          "parent": "rh_f5_pp",
+          "restPosition": [
+            -3.3146552169682764e-09,
+            0.029439974576234818,
+            4.989260560250841e-09
+          ],
+          "restQuaternionXYZW": [
+            -9.31324350972318e-10,
+            -4.6565767908290923e-10,
+            -1.2907545254847719e-08,
+            1.0
+          ],
+          "worldRestPositionM": [
+            0.687999963760376,
+            -0.1265600025653839,
+            0.050999999046325684
+          ],
+          "worldRestQuaternionWXYZ": [
+            1.0,
+            2.3283051042710667e-09,
+            -3.911553747570906e-08,
+            -1.2943924154740216e-08
+          ],
+          "lengthM": 0.01920001216298748,
+          "dofs": [
+            {
+              "index": 26,
+              "name": "f5_pip_flex",
+              "mjcfJoint": "rh_f5_pip_flex",
+              "bone": "rh_f5_mp",
+              "kind": "rotation",
+              "gltfAxis": [
+                -1.0,
+                -5.177570372438822e-08,
+                1.5646216411369096e-07
+              ],
+              "mjcfAxisLocal": [
+                -1.0,
+                -5.177570372438822e-08,
+                1.5646216411369096e-07
+              ],
+              "worldRestAxisMj": [
+                -1.0,
+                0.0,
+                0.0
+              ],
+              "refValueM": 0.0,
+              "range": [
+                0.0,
+                1.92
+              ],
+              "composeOrder": 0,
+              "damping": 0.025,
+              "armature": 0.0005,
+              "forcerange": [
+                -1.8,
+                1.8
+              ],
+              "defaultPdGains": {
+                "kp": 7.0,
+                "kd": 0.5
+              }
+            }
+          ]
+        },
+        "rh_f5_dp": {
+          "parent": "rh_f5_mp",
+          "restPosition": [
+            0.0,
+            0.019200017675757408,
+            4.112777673981327e-09
+          ],
+          "restQuaternionXYZW": [
+            2.220446049250313e-16,
+            3.552713678800501e-15,
+            -5.243203823722268e-16,
+            1.0
+          ],
+          "worldRestPositionM": [
+            0.687999963760376,
+            -0.10735999047756195,
+            0.050999999046325684
+          ],
+          "worldRestQuaternionWXYZ": [
+            1.0,
+            2.3283051042710667e-09,
+            -3.911553747570906e-08,
+            -1.2943924154740216e-08
+          ],
+          "lengthM": 0.015359997793274948,
+          "dofs": [
+            {
+              "index": 27,
+              "name": "f5_dip_flex",
+              "mjcfJoint": "rh_f5_dip_flex",
+              "bone": "rh_f5_dp",
+              "kind": "rotation",
+              "gltfAxis": [
+                -1.0,
+                -5.177570372438822e-08,
+                1.5646216411369096e-07
+              ],
+              "mjcfAxisLocal": [
+                -1.0,
+                -5.177570372438822e-08,
+                1.5646216411369096e-07
+              ],
+              "worldRestAxisMj": [
+                -1.0,
+                0.0,
+                0.0
+              ],
+              "refValueM": 0.0,
+              "range": [
+                -0.1,
+                1.45
+              ],
+              "composeOrder": 0,
+              "damping": 0.018,
+              "armature": 0.00035,
+              "forcerange": [
+                -1.2,
+                1.2
+              ],
+              "defaultPdGains": {
+                "kp": 5.0,
+                "kd": 0.35
+              }
+            }
+          ]
+        }
+      },
+      "dofs": [
+        {
+          "index": 0,
+          "name": "wrist_tx",
+          "mjcfJoint": "rh_wrist_tx",
+          "bone": "rh_forearm",
+          "kind": "translation",
+          "gltfAxis": [
+            1.0,
+            0.0,
+            -0.0
+          ],
+          "mjcfAxisLocal": [
+            -1.0,
+            0.0,
+            0.0
+          ],
+          "worldRestAxisMj": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "refValueM": 0.6499999761581421,
+          "range": [
+            -0.2,
+            1.45
+          ],
+          "composeOrder": 0,
+          "damping": 6.5,
+          "armature": 0.025,
+          "forcerange": [
+            -120.0,
+            120.0
+          ],
+          "defaultPdGains": {
+            "kp": 260.0,
+            "kd": 32.0
+          }
+        },
+        {
+          "index": 1,
+          "name": "wrist_ty",
+          "mjcfJoint": "rh_wrist_ty",
+          "bone": "rh_forearm",
+          "kind": "translation",
+          "gltfAxis": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "mjcfAxisLocal": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "worldRestAxisMj": [
+            0.0,
+            -1.0,
+            0.0
+          ],
+          "refValueM": 0.2199999988079071,
+          "range": [
+            -0.1,
+            0.45
+          ],
+          "composeOrder": 1,
+          "damping": 6.5,
+          "armature": 0.025,
+          "forcerange": [
+            -120.0,
+            120.0
+          ],
+          "defaultPdGains": {
+            "kp": 260.0,
+            "kd": 32.0
+          }
+        },
+        {
+          "index": 2,
+          "name": "wrist_tz",
+          "mjcfJoint": "rh_wrist_tz",
+          "bone": "rh_forearm",
+          "kind": "translation",
+          "gltfAxis": [
+            0.0,
+            1.0,
+            -0.0
+          ],
+          "mjcfAxisLocal": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "worldRestAxisMj": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "refValueM": 0.054999999701976776,
+          "range": [
+            -0.015,
+            0.28
+          ],
+          "composeOrder": 2,
+          "damping": 6.5,
+          "armature": 0.025,
+          "forcerange": [
+            -120.0,
+            120.0
+          ],
+          "defaultPdGains": {
+            "kp": 280.0,
+            "kd": 34.0
+          }
+        },
+        {
+          "index": 3,
+          "name": "forearm_roll",
+          "mjcfJoint": "rh_forearm_roll",
+          "bone": "rh_forearm",
+          "kind": "rotation",
+          "gltfAxis": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "mjcfAxisLocal": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "worldRestAxisMj": [
+            0.0,
+            -1.0,
+            0.0
+          ],
+          "refValueM": 0.0,
+          "range": [
+            -1.2,
+            1.2
+          ],
+          "composeOrder": 3,
+          "damping": 0.25,
+          "armature": 0.004,
+          "forcerange": [
+            -10.0,
+            10.0
+          ],
+          "defaultPdGains": {
+            "kp": 28.0,
+            "kd": 2.4
+          }
+        },
+        {
+          "index": 4,
+          "name": "wrist_pitch",
+          "mjcfJoint": "rh_wrist_pitch",
+          "bone": "rh_palm",
+          "kind": "rotation",
+          "gltfAxis": [
+            -0.9999178647994995,
+            0.012815076857805252,
+            -0.0003282069228589535
+          ],
+          "mjcfAxisLocal": [
+            -0.9999178647994995,
+            0.012815076857805252,
+            -0.0003282069228589535
+          ],
+          "worldRestAxisMj": [
+            -1.0,
+            0.0,
+            0.0
+          ],
+          "refValueM": 0.0,
+          "range": [
+            -0.85,
+            0.95
+          ],
+          "composeOrder": 0,
+          "damping": 0.18,
+          "armature": 0.0025,
+          "forcerange": [
+            -8.0,
+            8.0
+          ],
+          "defaultPdGains": {
+            "kp": 24.0,
+            "kd": 2.0
+          }
+        },
+        {
+          "index": 5,
+          "name": "wrist_yaw",
+          "mjcfJoint": "rh_wrist_yaw",
+          "bone": "rh_palm",
+          "kind": "rotation",
+          "gltfAxis": [
+            -2.0291190594434738e-07,
+            -0.025630509480834007,
+            -0.9996715188026428
+          ],
+          "mjcfAxisLocal": [
+            -2.0291190594434738e-07,
+            -0.025630509480834007,
+            -0.9996715188026428
+          ],
+          "worldRestAxisMj": [
+            0.0,
+            0.0,
+            -1.0
+          ],
+          "refValueM": 0.0,
+          "range": [
+            -0.65,
+            0.65
+          ],
+          "composeOrder": 1,
+          "damping": 0.18,
+          "armature": 0.0025,
+          "forcerange": [
+            -8.0,
+            8.0
+          ],
+          "defaultPdGains": {
+            "kp": 24.0,
+            "kd": 2.0
+          }
+        },
+        {
+          "index": 6,
+          "name": "cmc4_flex",
+          "mjcfJoint": "rh_cmc4_flex",
+          "bone": "rh_cmc4",
+          "kind": "rotation",
+          "gltfAxis": [
+            -0.9221147298812866,
+            -0.17771805822849274,
+            0.34368687868118286
+          ],
+          "mjcfAxisLocal": [
+            -0.9221147298812866,
+            -0.17771805822849274,
+            0.34368687868118286
+          ],
+          "worldRestAxisMj": [
+            -0.9403762817382812,
+            0.0,
+            0.3401361107826233
+          ],
+          "refValueM": 0.0,
+          "range": [
+            -0.08,
+            0.42
+          ],
+          "composeOrder": 0,
+          "damping": 0.06,
+          "armature": 0.0012,
+          "forcerange": [
+            -3.0,
+            3.0
+          ],
+          "defaultPdGains": {
+            "kp": 10.0,
+            "kd": 0.8
+          }
+        },
+        {
+          "index": 7,
+          "name": "cmc5_flex",
+          "mjcfJoint": "rh_cmc5_flex",
+          "bone": "rh_cmc5",
+          "kind": "rotation",
+          "gltfAxis": [
+            -0.8312554955482483,
+            -0.4041321575641632,
+            0.38169556856155396
+          ],
+          "mjcfAxisLocal": [
+            -0.8312554955482483,
+            -0.4041321575641632,
+            0.38169556856155396
+          ],
+          "worldRestAxisMj": [
+            -0.9206908345222473,
+            0.0,
+            0.39029285311698914
+          ],
+          "refValueM": 0.0,
+          "range": [
+            -0.08,
+            0.55
+          ],
+          "composeOrder": 0,
+          "damping": 0.06,
+          "armature": 0.0012,
+          "forcerange": [
+            -3.0,
+            3.0
+          ],
+          "defaultPdGains": {
+            "kp": 10.0,
+            "kd": 0.8
+          }
+        },
+        {
+          "index": 8,
+          "name": "f1_cmc_abd",
+          "mjcfJoint": "rh_f1_cmc_abd",
+          "bone": "rh_f1_mc",
+          "kind": "rotation",
+          "gltfAxis": [
+            0.585905134677887,
+            -0.1466909497976303,
+            0.7969924807548523
+          ],
+          "mjcfAxisLocal": [
+            0.585905134677887,
+            -0.1466909497976303,
+            0.7969924807548523
+          ],
+          "worldRestAxisMj": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "refValueM": 0.0,
+          "range": [
+            -1.15,
+            0.95
+          ],
+          "composeOrder": 0,
+          "damping": 0.05,
+          "armature": 0.001,
+          "forcerange": [
+            -3.5,
+            3.5
+          ],
+          "defaultPdGains": {
+            "kp": 11.0,
+            "kd": 0.9
+          }
+        },
+        {
+          "index": 9,
+          "name": "f1_cmc_flex",
+          "mjcfJoint": "rh_f1_cmc_flex",
+          "bone": "rh_f1_mc",
+          "kind": "rotation",
+          "gltfAxis": [
+            -1.0,
+            5.960465188081798e-08,
+            1.4901162970204496e-08
+          ],
+          "mjcfAxisLocal": [
+            -1.0,
+            5.960465188081798e-08,
+            1.4901162970204496e-08
+          ],
+          "worldRestAxisMj": [
+            -0.5614925026893616,
+            -0.5843297839164734,
+            -0.5859052538871765
+          ],
+          "refValueM": 0.0,
+          "range": [
+            -0.65,
+            1.15
+          ],
+          "composeOrder": 1,
+          "damping": 0.05,
+          "armature": 0.001,
+          "forcerange": [
+            -3.5,
+            3.5
+          ],
+          "defaultPdGains": {
+            "kp": 11.0,
+            "kd": 0.9
+          }
+        },
+        {
+          "index": 10,
+          "name": "f1_mcp_flex",
+          "mjcfJoint": "rh_f1_mcp_flex",
+          "bone": "rh_f1_pp",
+          "kind": "rotation",
+          "gltfAxis": [
+            -1.0,
+            5.960465188081798e-08,
+            2.1606686573250045e-07
+          ],
+          "mjcfAxisLocal": [
+            -1.0,
+            5.960465188081798e-08,
+            2.1606686573250045e-07
+          ],
+          "worldRestAxisMj": [
+            -0.6507985591888428,
+            -0.339547336101532,
+            -0.6790941953659058
+          ],
+          "refValueM": 0.0,
+          "range": [
+            -0.25,
+            1.3
+          ],
+          "composeOrder": 0,
+          "damping": 0.035,
+          "armature": 0.0006,
+          "forcerange": [
+            -2.2,
+            2.2
+          ],
+          "defaultPdGains": {
+            "kp": 8.0,
+            "kd": 0.6
+          }
+        },
+        {
+          "index": 11,
+          "name": "f1_ip_flex",
+          "mjcfJoint": "rh_f1_ip_flex",
+          "bone": "rh_f1_dp",
+          "kind": "rotation",
+          "gltfAxis": [
+            -1.0,
+            0.0,
+            2.793968292280624e-07
+          ],
+          "mjcfAxisLocal": [
+            -1.0,
+            0.0,
+            2.793968292280624e-07
+          ],
+          "worldRestAxisMj": [
+            -0.6612421870231628,
+            -0.29439762234687805,
+            -0.6899918913841248
+          ],
+          "refValueM": 0.0,
+          "range": [
+            -0.2,
+            1.45
+          ],
+          "composeOrder": 0,
+          "damping": 0.025,
+          "armature": 0.0004,
+          "forcerange": [
+            -1.6,
+            1.6
+          ],
+          "defaultPdGains": {
+            "kp": 6.0,
+            "kd": 0.45
+          }
+        },
+        {
+          "index": 12,
+          "name": "f2_mcp_abd",
+          "mjcfJoint": "rh_f2_mcp_abd",
+          "bone": "rh_f2_pp",
+          "kind": "rotation",
+          "gltfAxis": [
+            5.820731396877221e-11,
+            -1.4901161193847656e-08,
+            -1.0
+          ],
+          "mjcfAxisLocal": [
+            5.820731396877221e-11,
+            -1.4901161193847656e-08,
+            -1.0
+          ],
+          "worldRestAxisMj": [
+            0.0,
+            0.0,
+            -1.0
+          ],
+          "refValueM": 0.0,
+          "range": [
+            -0.65,
+            0.65
+          ],
+          "composeOrder": 0,
+          "damping": 0.035,
+          "armature": 0.0007,
+          "forcerange": [
+            -2.2,
+            2.2
+          ],
+          "defaultPdGains": {
+            "kp": 8.5,
+            "kd": 0.65
+          }
+        },
+        {
+          "index": 13,
+          "name": "f2_mcp_flex",
+          "mjcfJoint": "rh_f2_mcp_flex",
+          "bone": "rh_f2_pp",
+          "kind": "rotation",
+          "gltfAxis": [
+            -1.0,
+            1.49548231576091e-08,
+            1.5483233539725916e-07
+          ],
+          "mjcfAxisLocal": [
+            -1.0,
+            1.49548231576091e-08,
+            1.5483233539725916e-07
+          ],
+          "worldRestAxisMj": [
+            -1.0,
+            0.0,
+            0.0
+          ],
+          "refValueM": 0.0,
+          "range": [
+            -0.55,
+            1.6
+          ],
+          "composeOrder": 1,
+          "damping": 0.035,
+          "armature": 0.0007,
+          "forcerange": [
+            -2.4,
+            2.4
+          ],
+          "defaultPdGains": {
+            "kp": 9.0,
+            "kd": 0.7
+          }
+        },
+        {
+          "index": 14,
+          "name": "f2_pip_flex",
+          "mjcfJoint": "rh_f2_pip_flex",
+          "bone": "rh_f2_mp",
+          "kind": "rotation",
+          "gltfAxis": [
+            -1.0,
+            -8.287313058019663e-09,
+            1.5489054305817263e-07
+          ],
+          "mjcfAxisLocal": [
+            -1.0,
+            -8.287313058019663e-09,
+            1.5489054305817263e-07
+          ],
+          "worldRestAxisMj": [
+            -1.0,
+            0.0,
+            0.0
+          ],
+          "refValueM": 0.0,
+          "range": [
+            0.0,
+            1.92
+          ],
+          "composeOrder": 0,
+          "damping": 0.025,
+          "armature": 0.0005,
+          "forcerange": [
+            -1.8,
+            1.8
+          ],
+          "defaultPdGains": {
+            "kp": 7.0,
+            "kd": 0.5
+          }
+        },
+        {
+          "index": 15,
+          "name": "f2_dip_flex",
+          "mjcfJoint": "rh_f2_dip_flex",
+          "bone": "rh_f2_dp",
+          "kind": "rotation",
+          "gltfAxis": [
+            -1.0,
+            -8.287313058019663e-09,
+            1.5489054305817263e-07
+          ],
+          "mjcfAxisLocal": [
+            -1.0,
+            -8.287313058019663e-09,
+            1.5489054305817263e-07
+          ],
+          "worldRestAxisMj": [
+            -1.0,
+            0.0,
+            0.0
+          ],
+          "refValueM": 0.0,
+          "range": [
+            -0.1,
+            1.45
+          ],
+          "composeOrder": 0,
+          "damping": 0.018,
+          "armature": 0.00035,
+          "forcerange": [
+            -1.2,
+            1.2
+          ],
+          "defaultPdGains": {
+            "kp": 5.0,
+            "kd": 0.35
+          }
+        },
+        {
+          "index": 16,
+          "name": "f3_mcp_abd",
+          "mjcfJoint": "rh_f3_mcp_abd",
+          "bone": "rh_f3_pp",
+          "kind": "rotation",
+          "gltfAxis": [
+            5.820768866904302e-11,
+            -1.30385160446167e-08,
+            -1.0
+          ],
+          "mjcfAxisLocal": [
+            5.820768866904302e-11,
+            -1.30385160446167e-08,
+            -1.0
+          ],
+          "worldRestAxisMj": [
+            0.0,
+            0.0,
+            -1.0
+          ],
+          "refValueM": 0.0,
+          "range": [
+            -0.55,
+            0.55
+          ],
+          "composeOrder": 0,
+          "damping": 0.035,
+          "armature": 0.0007,
+          "forcerange": [
+            -2.2,
+            2.2
+          ],
+          "defaultPdGains": {
+            "kp": 8.5,
+            "kd": 0.65
+          }
+        },
+        {
+          "index": 17,
+          "name": "f3_mcp_flex",
+          "mjcfJoint": "rh_f3_mcp_flex",
+          "bone": "rh_f3_pp",
+          "kind": "rotation",
+          "gltfAxis": [
+            -1.0,
+            -1.0207257261640734e-08,
+            1.5483233539725916e-07
+          ],
+          "mjcfAxisLocal": [
+            -1.0,
+            -1.0207257261640734e-08,
+            1.5483233539725916e-07
+          ],
+          "worldRestAxisMj": [
+            -1.0,
+            0.0,
+            0.0
+          ],
+          "refValueM": 0.0,
+          "range": [
+            -0.55,
+            1.6
+          ],
+          "composeOrder": 1,
+          "damping": 0.035,
+          "armature": 0.0007,
+          "forcerange": [
+            -2.4,
+            2.4
+          ],
+          "defaultPdGains": {
+            "kp": 9.0,
+            "kd": 0.7
+          }
+        },
+        {
+          "index": 18,
+          "name": "f3_pip_flex",
+          "mjcfJoint": "rh_f3_pip_flex",
+          "bone": "rh_f3_mp",
+          "kind": "rotation",
+          "gltfAxis": [
+            -1.0,
+            -8.303683962651576e-09,
+            1.5489054305817263e-07
+          ],
+          "mjcfAxisLocal": [
+            -1.0,
+            -8.303683962651576e-09,
+            1.5489054305817263e-07
+          ],
+          "worldRestAxisMj": [
+            -1.0,
+            0.0,
+            0.0
+          ],
+          "refValueM": 0.0,
+          "range": [
+            0.0,
+            1.92
+          ],
+          "composeOrder": 0,
+          "damping": 0.025,
+          "armature": 0.0005,
+          "forcerange": [
+            -1.8,
+            1.8
+          ],
+          "defaultPdGains": {
+            "kp": 7.0,
+            "kd": 0.5
+          }
+        },
+        {
+          "index": 19,
+          "name": "f3_dip_flex",
+          "mjcfJoint": "rh_f3_dip_flex",
+          "bone": "rh_f3_dp",
+          "kind": "rotation",
+          "gltfAxis": [
+            -1.0,
+            -8.303683962651576e-09,
+            1.5489054305817263e-07
+          ],
+          "mjcfAxisLocal": [
+            -1.0,
+            -8.303683962651576e-09,
+            1.5489054305817263e-07
+          ],
+          "worldRestAxisMj": [
+            -1.0,
+            0.0,
+            0.0
+          ],
+          "refValueM": 0.0,
+          "range": [
+            -0.1,
+            1.45
+          ],
+          "composeOrder": 0,
+          "damping": 0.018,
+          "armature": 0.00035,
+          "forcerange": [
+            -1.2,
+            1.2
+          ],
+          "defaultPdGains": {
+            "kp": 5.0,
+            "kd": 0.35
+          }
+        },
+        {
+          "index": 20,
+          "name": "f4_mcp_abd",
+          "mjcfJoint": "rh_f4_mcp_abd",
+          "bone": "rh_f4_pp",
+          "kind": "rotation",
+          "gltfAxis": [
+            -2.3283067140944524e-10,
+            -9.313225746154785e-09,
+            -1.0
+          ],
+          "mjcfAxisLocal": [
+            -2.3283067140944524e-10,
+            -9.313225746154785e-09,
+            -1.0
+          ],
+          "worldRestAxisMj": [
+            0.0,
+            0.0,
+            -1.0
+          ],
+          "refValueM": 0.0,
+          "range": [
+            -0.55,
+            0.55
+          ],
+          "composeOrder": 0,
+          "damping": 0.035,
+          "armature": 0.0007,
+          "forcerange": [
+            -2.2,
+            2.2
+          ],
+          "defaultPdGains": {
+            "kp": 8.5,
+            "kd": 0.65
+          }
+        },
+        {
+          "index": 21,
+          "name": "f4_mcp_flex",
+          "mjcfJoint": "rh_f4_mcp_flex",
+          "bone": "rh_f4_pp",
+          "kind": "rotation",
+          "gltfAxis": [
+            -1.0,
+            -1.8917488020520068e-08,
+            1.5483233539725916e-07
+          ],
+          "mjcfAxisLocal": [
+            -1.0,
+            -1.8917488020520068e-08,
+            1.5483233539725916e-07
+          ],
+          "worldRestAxisMj": [
+            -1.0,
+            0.0,
+            0.0
+          ],
+          "refValueM": 0.0,
+          "range": [
+            -0.55,
+            1.6
+          ],
+          "composeOrder": 1,
+          "damping": 0.035,
+          "armature": 0.0007,
+          "forcerange": [
+            -2.4,
+            2.4
+          ],
+          "defaultPdGains": {
+            "kp": 9.0,
+            "kd": 0.7
+          }
+        },
+        {
+          "index": 22,
+          "name": "f4_pip_flex",
+          "mjcfJoint": "rh_f4_pip_flex",
+          "bone": "rh_f4_mp",
+          "kind": "rotation",
+          "gltfAxis": [
+            -1.0,
+            -2.2962920454006053e-08,
+            1.545995047536053e-07
+          ],
+          "mjcfAxisLocal": [
+            -1.0,
+            -2.2962920454006053e-08,
+            1.545995047536053e-07
+          ],
+          "worldRestAxisMj": [
+            -1.0,
+            0.0,
+            0.0
+          ],
+          "refValueM": 0.0,
+          "range": [
+            0.0,
+            1.92
+          ],
+          "composeOrder": 0,
+          "damping": 0.025,
+          "armature": 0.0005,
+          "forcerange": [
+            -1.8,
+            1.8
+          ],
+          "defaultPdGains": {
+            "kp": 7.0,
+            "kd": 0.5
+          }
+        },
+        {
+          "index": 23,
+          "name": "f4_dip_flex",
+          "mjcfJoint": "rh_f4_dip_flex",
+          "bone": "rh_f4_dp",
+          "kind": "rotation",
+          "gltfAxis": [
+            -1.0,
+            -2.2962920454006053e-08,
+            1.545995047536053e-07
+          ],
+          "mjcfAxisLocal": [
+            -1.0,
+            -2.2962920454006053e-08,
+            1.545995047536053e-07
+          ],
+          "worldRestAxisMj": [
+            -1.0,
+            0.0,
+            0.0
+          ],
+          "refValueM": 0.0,
+          "range": [
+            -0.1,
+            1.45
+          ],
+          "composeOrder": 0,
+          "damping": 0.018,
+          "armature": 0.00035,
+          "forcerange": [
+            -1.2,
+            1.2
+          ],
+          "defaultPdGains": {
+            "kp": 5.0,
+            "kd": 0.35
+          }
+        },
+        {
+          "index": 24,
+          "name": "f5_mcp_abd",
+          "mjcfJoint": "rh_f5_mcp_abd",
+          "bone": "rh_f5_pp",
+          "kind": "rotation",
+          "gltfAxis": [
+            9.313220750151174e-10,
+            -1.1175870895385742e-08,
+            -1.0
+          ],
+          "mjcfAxisLocal": [
+            9.313220750151174e-10,
+            -1.1175870895385742e-08,
+            -1.0
+          ],
+          "worldRestAxisMj": [
+            0.0,
+            0.0,
+            -1.0
+          ],
+          "refValueM": 0.0,
+          "range": [
+            -0.65,
+            0.65
+          ],
+          "composeOrder": 0,
+          "damping": 0.035,
+          "armature": 0.0007,
+          "forcerange": [
+            -2.2,
+            2.2
+          ],
+          "defaultPdGains": {
+            "kp": 8.5,
+            "kd": 0.65
+          }
+        },
+        {
+          "index": 25,
+          "name": "f5_mcp_flex",
+          "mjcfJoint": "rh_f5_mcp_flex",
+          "bone": "rh_f5_pp",
+          "kind": "rotation",
+          "gltfAxis": [
+            -1.0,
+            -2.5960613214692785e-08,
+            1.5553084153907548e-07
+          ],
+          "mjcfAxisLocal": [
+            -1.0,
+            -2.5960613214692785e-08,
+            1.5553084153907548e-07
+          ],
+          "worldRestAxisMj": [
+            -1.0,
+            0.0,
+            0.0
+          ],
+          "refValueM": 0.0,
+          "range": [
+            -0.55,
+            1.6
+          ],
+          "composeOrder": 1,
+          "damping": 0.035,
+          "armature": 0.0007,
+          "forcerange": [
+            -2.4,
+            2.4
+          ],
+          "defaultPdGains": {
+            "kp": 9.0,
+            "kd": 0.7
+          }
+        },
+        {
+          "index": 26,
+          "name": "f5_pip_flex",
+          "mjcfJoint": "rh_f5_pip_flex",
+          "bone": "rh_f5_mp",
+          "kind": "rotation",
+          "gltfAxis": [
+            -1.0,
+            -5.177570372438822e-08,
+            1.5646216411369096e-07
+          ],
+          "mjcfAxisLocal": [
+            -1.0,
+            -5.177570372438822e-08,
+            1.5646216411369096e-07
+          ],
+          "worldRestAxisMj": [
+            -1.0,
+            0.0,
+            0.0
+          ],
+          "refValueM": 0.0,
+          "range": [
+            0.0,
+            1.92
+          ],
+          "composeOrder": 0,
+          "damping": 0.025,
+          "armature": 0.0005,
+          "forcerange": [
+            -1.8,
+            1.8
+          ],
+          "defaultPdGains": {
+            "kp": 7.0,
+            "kd": 0.5
+          }
+        },
+        {
+          "index": 27,
+          "name": "f5_dip_flex",
+          "mjcfJoint": "rh_f5_dip_flex",
+          "bone": "rh_f5_dp",
+          "kind": "rotation",
+          "gltfAxis": [
+            -1.0,
+            -5.177570372438822e-08,
+            1.5646216411369096e-07
+          ],
+          "mjcfAxisLocal": [
+            -1.0,
+            -5.177570372438822e-08,
+            1.5646216411369096e-07
+          ],
+          "worldRestAxisMj": [
+            -1.0,
+            0.0,
+            0.0
+          ],
+          "refValueM": 0.0,
+          "range": [
+            -0.1,
+            1.45
+          ],
+          "composeOrder": 0,
+          "damping": 0.018,
+          "armature": 0.00035,
+          "forcerange": [
+            -1.2,
+            1.2
+          ],
+          "defaultPdGains": {
+            "kp": 5.0,
+            "kd": 0.35
+          }
+        }
+      ],
+      "sites": {
+        "tip": {
+          "1": {
+            "bone": "rh_f1_dp",
+            "mjcfSite": "rh_f1_tip",
+            "localPosBoneM": [
+              1.30385160446167e-08,
+              0.025960015133023262,
+              2.7939677238464355e-09
+            ],
+            "padRadiusM": 0.008
+          },
+          "2": {
+            "bone": "rh_f2_dp",
+            "mjcfSite": "rh_f2_tip",
+            "localPosBoneM": [
+              0.0,
+              0.018000004813075066,
+              -4.1370640246896073e-10
+            ],
+            "padRadiusM": 0.0066
+          },
+          "3": {
+            "bone": "rh_f3_dp",
+            "mjcfSite": "rh_f3_tip",
+            "localPosBoneM": [
+              0.0,
+              0.019920004531741142,
+              5.88755710850819e-11
+            ],
+            "padRadiusM": 0.0068
+          },
+          "4": {
+            "bone": "rh_f4_dp",
+            "mjcfSite": "rh_f4_tip",
+            "localPosBoneM": [
+              0.0,
+              0.018720002844929695,
+              -2.8442244115467474e-09
+            ],
+            "padRadiusM": 0.0064
+          },
+          "5": {
+            "bone": "rh_f5_dp",
+            "mjcfSite": "rh_f5_tip",
+            "localPosBoneM": [
+              0.0,
+              0.015359989367425442,
+              4.112777673981327e-09
+            ],
+            "padRadiusM": 0.0057
+          }
+        },
+        "distal": {
+          "1": {
+            "bone": "rh_f1_dp",
+            "mjcfSite": "rh_f1_distal",
+            "localPosBoneM": [
+              5.587935447692871e-09,
+              5.122274160385132e-09,
+              5.587935447692871e-09
+            ]
+          },
+          "2": {
+            "bone": "rh_f2_dp",
+            "mjcfSite": "rh_f2_distal",
+            "localPosBoneM": [
+              0.0,
+              -1.3073754301373697e-09,
+              -4.1370640246896073e-10
+            ]
+          },
+          "3": {
+            "bone": "rh_f3_dp",
+            "mjcfSite": "rh_f3_distal",
+            "localPosBoneM": [
+              0.0,
+              -1.1059528848278433e-09,
+              5.88755710850819e-11
+            ]
+          },
+          "4": {
+            "bone": "rh_f4_dp",
+            "mjcfSite": "rh_f4_distal",
+            "localPosBoneM": [
+              0.0,
+              1.0757048585219309e-09,
+              -2.8442244115467474e-09
+            ]
+          },
+          "5": {
+            "bone": "rh_f5_dp",
+            "mjcfSite": "rh_f5_distal",
+            "localPosBoneM": [
+              0.0,
+              -8.606835244506783e-09,
+              4.112777673981327e-09
+            ]
+          }
+        }
+      },
+      "wristFade": {
+        "attribute": "COLOR_0",
+        "uvChannel": "TEXCOORD_0",
+        "forearmLengthM": 0.18,
+        "fadeStartDistFromWristM": 0.045,
+        "fadeEndDistFromWristM": 0.175
+      }
+    }
+  }
+}

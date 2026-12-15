@@ -365,7 +365,38 @@
   stroke-width: 1.2;
 }
 [data-practice-hit] { opacity: .42; }
-.keyboard-scroll > svg { touch-action: pan-x; -webkit-touch-callout: none; }
+.keyboard-scroll svg { touch-action: pan-x; -webkit-touch-callout: none; }
+.piano-stage {
+  position: relative;
+  margin-inline: auto;
+  width: 100%;
+}
+.piano-stage[data-stage-size="overhead"] {
+  max-height: min(260px, 24dvh);
+  max-width: min(100%, calc(min(260px, 24dvh) * var(--piano-aspect)));
+}
+.piano-stage[data-stage-size="palm"] {
+  max-height: min(248px, 20dvh);
+  max-width: min(100%, calc(min(248px, 20dvh) * var(--piano-aspect)));
+}
+.piano-stage[data-stage-size="compact"] {
+  max-height: min(148px, 17dvh);
+  max-width: min(100%, calc(min(148px, 17dvh) * var(--piano-aspect)));
+}
+@media (min-width: 1280px) {
+  .piano-stage[data-stage-size="overhead"] {
+    max-height: min(260px, 27dvh);
+    max-width: min(100%, calc(min(260px, 27dvh) * var(--piano-aspect)));
+  }
+  .piano-stage[data-stage-size="palm"] {
+    max-height: min(248px, 21dvh);
+    max-width: min(100%, calc(min(248px, 21dvh) * var(--piano-aspect)));
+  }
+  .piano-stage[data-stage-size="compact"] {
+    max-height: min(148px, 18dvh);
+    max-width: min(100%, calc(min(148px, 18dvh) * var(--piano-aspect)));
+  }
+}
 
 /* Use the margins alongside the hands on wide screens. */
 @media (min-width: 960px) and (min-aspect-ratio: 4/3) {
