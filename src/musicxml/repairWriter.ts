@@ -583,7 +583,25 @@ export function applyScoreRepairToXml(
   }
 
   const measureCtxMap = buildMeasureContexts(xmlDoc);
-  const partCount = findDirectChildren(xmlDoc.documentElement, "part").length;
+  const parts = findDirectChildren(xmlDoc.documentElement, "part");
+  const partCount = parts.length;
+  let maxSinglePartStaff = 2;
+  if (partCount === 1) {
+    for (const measureEl of findDirectChildren(parts[0], "measure")) {
+      for (const attrsEl of findDirectChildren(measureEl, "attributes")) {
+        const parsed = Number.parseInt(textOfDirectChild(attrsEl, "staves") ?? "", 10);
+        if (Number.isFinite(parsed) && parsed > maxSinglePartStaff) {
+          maxSinglePartStaff = parsed;
+        }
+      }
+      for (const nEl of findDirectChildren(measureEl, "note")) {
+        const parsed = Number.parseInt(textOfDirectChild(nEl, "staff") ?? "", 10);
+        if (Number.isFinite(parsed) && parsed > maxSinglePartStaff) {
+          maxSinglePartStaff = parsed;
+        }
+      }
+    }
+  }
   const pathBInsertedByBeat = new Map<
     string,
     { lastNoteEl: Element; voice: string; staff: number }
@@ -625,7 +643,7 @@ export function applyScoreRepairToXml(
       removeNoteSafely(xmlDoc, noteEl, event, freshDoc, true);
     } else if (edit.kind === "reassign-hand") {
       if (freshDoc.isSingleStaff) continue;
-      const targetStaff = edit.targetHand === "LH" ? 2 : 1;
+      const targetStaff = edit.targetHand === "LH" ? maxSinglePartStaff : 1;
       const targetAnchorEvent = freshDoc.noteEvents.find(
         (n) =>
           n.measureIndex === event.measureIndex &&

@@ -116,7 +116,7 @@ export function NoteAnchorPopover({
               className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
                 note.hand === "RH"
                   ? "bg-teal-50 text-teal-800"
-                  : "bg-indigo-50 text-indigo-800"
+                  : "bg-blue-50 text-blue-700"
               }`}
             >
               {note.hand === "RH" ? "右手" : "左手"}

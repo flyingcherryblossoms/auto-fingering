@@ -53,7 +53,11 @@ import {
   isHandStateInvalid,
   type HandSimulationProvider,
 } from "../handSim/provider";
-import { ThreeHandOverlay, type ThreeHandSyncFn } from "../handSim/ThreeHandOverlay";
+import {
+  HAND_OVERLAY_UNIFIED_OPACITY,
+  ThreeHandOverlay,
+  type ThreeHandSyncFn,
+} from "../handSim/ThreeHandOverlayCanvas";
 import { HandOverlay, FingerLabels, UpcomingMarkers, contactBadges } from "./PianoHands";
 
 export interface PianoCommandBadge {
@@ -196,8 +200,8 @@ function cueColors(severity: TransitionCue["severity"]): { stroke: string; bg: s
 
 function handPalette(hand: Hand) {
   return hand === "RH"
-    ? { stroke: "#0f766e", posBg: "rgba(20,184,166,.16)" }
-    : { stroke: "#4338ca", posBg: "rgba(99,102,241,.16)" };
+    ? { stroke: "#0d8576", posBg: "rgba(20,184,166,.15)" }
+    : { stroke: "#2b54c4", posBg: "rgba(59,130,246,.14)" };
 }
 
 function OverheadHandLane({
@@ -888,9 +892,11 @@ export function UnifiedPiano88({
   const slices = scoreDoc?.onsetSlices ?? [];
   const currentIdx = useMemo(() => {
     if (!selectedSliceId) return slices.length > 0 ? 0 : -1;
+    const indexed = postureIndex?.sliceIndexById.get(selectedSliceId);
+    if (indexed !== undefined) return indexed;
     const idx = slices.findIndex((s) => s.sliceId === selectedSliceId);
     return idx >= 0 ? idx : slices.length > 0 ? 0 : -1;
-  }, [slices, selectedSliceId]);
+  }, [slices, postureIndex, selectedSliceId]);
   const selectedSlice = currentIdx >= 0 ? slices[currentIdx] : null;
   const rhHandPos = displayFrame.rh.handPosition;
   const lhHandPos = displayFrame.lh.handPosition;
@@ -947,28 +953,28 @@ export function UnifiedPiano88({
                 side: "before",
                 hand: "RH",
                 span: bridgeHandPreview.beforeRange.rh,
-                color: "#94a3b8",
+                color: "#99f6e4",
                 y: KEYS_Y - 12,
               },
               {
                 side: "after",
                 hand: "RH",
                 span: bridgeHandPreview.afterRange.rh,
-                color: "#0d9488",
+                color: "#0d8576",
                 y: KEYS_Y - 6,
               },
               {
                 side: "before",
                 hand: "LH",
                 span: bridgeHandPreview.beforeRange.lh,
-                color: "#a5b4fc",
+                color: "#93c5fd",
                 y: KEYS_Y - 12,
               },
               {
                 side: "after",
                 hand: "LH",
                 span: bridgeHandPreview.afterRange.lh,
-                color: "#4338ca",
+                color: "#3662d9",
                 y: KEYS_Y - 6,
               },
             ] as const
@@ -1108,15 +1114,15 @@ export function UnifiedPiano88({
                 </span>
               ) : (
                 <>
-                  <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-indigo-50 px-1.5 py-0.5 text-[11px] font-medium text-indigo-700">
-                    <span className="h-2 w-2 rounded-full bg-indigo-600" />
+                  <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-blue-50 px-1.5 py-0.5 text-[11px] font-medium text-blue-700">
+                    <span className="h-2 w-2 rounded-full bg-[#3662d9]" />
                     左手{" "}
                     {lhHandPos
                       ? `${midiToPitchLabel(whiteKeyIndexToMidi(Math.min(lhHandPos.thumbKey, lhHandPos.pinkyKey)))}–${midiToPitchLabel(whiteKeyIndexToMidi(Math.max(lhHandPos.thumbKey, lhHandPos.pinkyKey)))}`
                       : "休止"}
                   </span>
                   <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-teal-50 px-1.5 py-0.5 text-[11px] font-medium text-teal-800">
-                    <span className="h-2 w-2 rounded-full bg-teal-600" />
+                    <span className="h-2 w-2 rounded-full bg-[#0d8576]" />
                     右手{" "}
                     {rhHandPos
                       ? `${midiToPitchLabel(whiteKeyIndexToMidi(Math.min(rhHandPos.thumbKey, rhHandPos.pinkyKey)))}–${midiToPitchLabel(whiteKeyIndexToMidi(Math.max(rhHandPos.thumbKey, rhHandPos.pinkyKey)))}`
@@ -1251,7 +1257,7 @@ export function UnifiedPiano88({
                   <span>接缝前 LH {bridgeHandPreview.beforeRange.lh.label}</span>
                 )}
                 {bridgeHandPreview.afterRange.lh && (
-                  <span className="font-semibold text-indigo-800">
+                  <span className="font-semibold text-blue-700">
                     → 接缝后 LH {bridgeHandPreview.afterRange.lh.label}
                   </span>
                 )}
@@ -1298,8 +1304,8 @@ export function UnifiedPiano88({
                   <stop offset="1" stopColor="#f6f7f7" />
                 </linearGradient>
                 <linearGradient id="piano-dual-overlap" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0%" stopColor="#818cf8" />
-                  <stop offset="50%" stopColor="#818cf8" />
+                  <stop offset="0%" stopColor="#60a5fa" />
+                  <stop offset="50%" stopColor="#60a5fa" />
                   <stop offset="50%" stopColor="#2dd4bf" />
                   <stop offset="100%" stopColor="#2dd4bf" />
                 </linearGradient>
@@ -1373,13 +1379,13 @@ export function UnifiedPiano88({
                   } else if (isBoth) {
                     fill = "url(#piano-dual-overlap)";
                   } else if (info?.rh === "active") {
-                    fill = dimRh ? "#ccfbf1" : "#5eead4";
+                    fill = dimRh ? "#a7f3e7" : "#62e3cf";
                   } else if (info?.rh === "held") {
-                    fill = info?.rhPedalSustained || dimRh ? "#f0fdfa" : "#ccfbf1";
+                    fill = info?.rhPedalSustained || dimRh ? "#d2faf3" : "#b5f5ea";
                   } else if (info?.lh === "active") {
-                    fill = dimLh ? "#e0e7ff" : "#a5b4fc";
+                    fill = dimLh ? "#bdd8fe" : "#7cb3fc";
                   } else if (info?.lh === "held") {
-                    fill = info?.lhPedalSustained || dimLh ? "#eef2ff" : "#e0e7ff";
+                    fill = info?.lhPedalSustained || dimLh ? "#d6e6ff" : "#bdd8fe";
                   } else if (isAudition) {
                     fill = "#fde68a";
                   }
@@ -1427,9 +1433,9 @@ export function UnifiedPiano88({
                               : isHit
                                 ? "#15803d"
                                 : info?.rh
-                                  ? "#0f766e"
+                                  ? "#0d8576"
                                   : info?.lh
-                                    ? "#4338ca"
+                                    ? "#2b54c4"
                                     : "#d97706"
                           }
                           opacity={isAccompanimentOnly ? 0.3 : isPedalOnly ? 0.45 : 0.75}
@@ -1505,13 +1511,13 @@ export function UnifiedPiano88({
                   } else if (isBoth) {
                     fill = "url(#piano-dual-overlap)";
                   } else if (info?.rh === "active") {
-                    fill = dimRh ? "#5eead4" : "#0d9488";
+                    fill = dimRh ? "#5eead4" : "#109988";
                   } else if (info?.rh === "held") {
-                    fill = dimRh ? "#99f6e4" : "#115e59";
+                    fill = dimRh ? "#99f6e4" : "#0d6b5f";
                   } else if (info?.lh === "active") {
-                    fill = dimLh ? "#a5b4fc" : "#4f46e5";
+                    fill = dimLh ? "#7aa8f8" : "#3563e0";
                   } else if (info?.lh === "held") {
-                    fill = dimLh ? "#c7d2fe" : info?.lhPedalSustained ? "#4338ca" : "#3730a3";
+                    fill = dimLh ? "#9ec1fa" : info?.lhPedalSustained ? "#2e54bd" : "#2446a8";
                   } else if (isAudition) {
                     fill = "#d97706";
                   }
@@ -1590,7 +1596,7 @@ export function UnifiedPiano88({
                 <g
                   data-layer="hand-posture-simulation"
                   data-simulation-status={activeProvider.status}
-                  opacity={0.46}
+                  opacity={HAND_OVERLAY_UNIFIED_OPACITY}
                   pointerEvents="none"
                 >
                   {renderSimFrame &&

@@ -880,4 +880,158 @@ describe("Windowed streaming, determinism across speed/loop/scrub, cancellation,
     expect(timeline.complete).toBe(true);
     expect(timeline.sampleAt(3.5)?.timeSec).toBeCloseTo(3.5, 2);
   });
+
+  it("clamps priority window range when switching from a long score to a short score with stale focusSec", async () => {
+    const { buildPriorityWindowRange } = await import("../src/handSim/streamingClient");
+    const hanonXml = readFileSync(
+      path.resolve(process.cwd(), "test-corpus", "03-partial-fingering-hanon.musicxml"),
+      "utf8"
+    );
+    const hanonDoc = parseMusicXml(hanonXml, { DOMParser });
+    const hanonSolve = solveFingering(hanonDoc.onsetSlices, DEFAULT_HAND_SPAN_PROFILE);
+    const hanonPosture = buildHandPostureIndex(hanonDoc, hanonSolve, DEFAULT_HAND_SPAN_PROFILE);
+    const hanonContacts = extractKeyContacts(hanonPosture);
+
+    // Direct clamp invariant: focusSec far past score end must never invert windowStartSec > windowEndSec
+    const rangeAt15 = buildPriorityWindowRange(15.0, hanonContacts);
+    expect(rangeAt15.windowStartSec).toBeDefined();
+    expect(rangeAt15.windowEndSec).toBeDefined();
+    expect(rangeAt15.windowStartSec!).toBeLessThanOrEqual(rangeAt15.windowEndSec!);
+
+    const { postureIndex: longPosture } = loadWuchangPosture();
+    const seenReqs: HandSimRequest[] = [];
+    const strictFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/api/physics/health")) {
+        return new Response(JSON.stringify({ status: "ok", protocolVersion: 1, handModel: "M" }), {
+          status: 200,
+        });
+      }
+      if (url.endsWith("/api/physics/simulate-window")) {
+        const req = JSON.parse(String(init?.body)) as HandSimRequest;
+        seenReqs.push(req);
+        if (
+          req.windowStartSec !== undefined &&
+          req.windowEndSec !== undefined &&
+          req.windowEndSec < req.windowStartSec
+        ) {
+          return new Response(JSON.stringify({ detail: "windowEndSec < windowStartSec" }), {
+            status: 422,
+          });
+        }
+        const maxEnd = Math.max(...req.contacts.map((c) => c.endSec)) + 0.25;
+        const w0 = req.windowStartSec ?? 0;
+        const w1 = req.windowEndSec ?? maxEnd;
+        const totalWindows = Math.max(1, Math.ceil(maxEnd));
+        const ready: number[] = [];
+        for (let i = 0; i < totalWindows; i++) {
+          if (i + 1 > w0 + 1e-6 && i < w1 - 1e-6) ready.push(i);
+        }
+        if (ready.length === 0) ready.push(0);
+        const start = ready[0];
+        const end = Math.min(maxEnd, ready[ready.length - 1] + 1);
+        return new Response(
+          JSON.stringify({
+            protocolVersion: HAND_SIM_PROTOCOL_VERSION,
+            contactsHash: req.contactsHash,
+            handModel: "M",
+            sampleRateHz: 30,
+            windowStartSec: start,
+            windowEndSec: end,
+            frames: makeWindowFrames(start, start, end, 30),
+            complete: ready.length >= totalWindows,
+            readyWindowIndices: ready,
+            totalWindows,
+            windowSizeSec: 1,
+            scoreStartSec: 0,
+            scoreEndSec: maxEnd,
+          } satisfies HandSimResponse),
+          { status: 200 }
+        );
+      }
+      return new Response("not found", { status: 404 });
+    });
+
+    const provider = new BackendHandSimulationProvider({
+      client: new HandSimClient({ fetchFn: strictFetch }),
+      streaming: true,
+      streamingOptions: { useWebSocket: false, pollWaitMs: 0 },
+      sampleRateHz: 30,
+    });
+
+    await provider.syncPostureIndex(longPosture, "M", 15.0);
+    expect(provider.status).toBe("ready");
+
+    // Switch to short Hanon score without an explicit focusSec (stale focusSec=15.0 must reset & clamp cleanly)
+    await provider.syncPostureIndex(hanonPosture, "M", undefined);
+    expect(provider.status).toBe("ready");
+    expect(provider.getFrameAt(0.94)).not.toBeNull();
+    const hanonReq = seenReqs[seenReqs.length - 1];
+    expect(hanonReq.focusSec).toBe(0);
+    expect(hanonReq.windowStartSec!).toBeLessThanOrEqual(hanonReq.windowEndSec!);
+    provider.dispose();
+  });
+
+  it("recovers automatically from transient unavailable state on subsequent focus updates after cooldown", async () => {
+    const xml = buildMultiPhraseXml(1, 3);
+    const doc = parseMusicXml(xml, { DOMParser });
+    const solve = solveFingering(doc.onsetSlices, DEFAULT_HAND_SPAN_PROFILE);
+    const posture = buildHandPostureIndex(doc, solve, DEFAULT_HAND_SPAN_PROFILE);
+    const contacts = extractKeyContacts(posture);
+    const contactsHash = computeKeyContactsHash(contacts);
+
+    let healthAttempts = 0;
+    const flakyFetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/api/physics/health")) {
+        healthAttempts += 1;
+        if (healthAttempts === 1) {
+          return new Response('{"status":"unavailable"}', { status: 503 });
+        }
+        return new Response(JSON.stringify({ status: "ok", protocolVersion: 1, handModel: "M" }), {
+          status: 200,
+        });
+      }
+      if (url.endsWith("/api/physics/simulate-window")) {
+        return new Response(
+          JSON.stringify({
+            protocolVersion: HAND_SIM_PROTOCOL_VERSION,
+            contactsHash,
+            handModel: "M",
+            sampleRateHz: 30,
+            windowStartSec: 0,
+            windowEndSec: 6.25,
+            frames: makeWindowFrames(0, 0, 6.25, 30),
+            complete: true,
+            readyWindowIndices: [0, 1, 2, 3, 4, 5, 6],
+            totalWindows: 7,
+            windowSizeSec: 1,
+            scoreStartSec: 0,
+            scoreEndSec: 6.25,
+          } satisfies HandSimResponse),
+          { status: 200 }
+        );
+      }
+      return new Response("not found", { status: 404 });
+    });
+
+    const provider = new BackendHandSimulationProvider({
+      client: new HandSimClient({ fetchFn: flakyFetch }),
+      streaming: true,
+      streamingOptions: { useWebSocket: false, pollWaitMs: 0 },
+      sampleRateHz: 30,
+      retryUnavailableCooldownMs: 0,
+    });
+
+    // First sync fails transiently -> degrades cleanly to unavailable
+    await provider.syncPostureIndex(posture, "M", 0);
+    expect(provider.status).toBe("unavailable");
+    expect(provider.getFrameAt(0.2)).toBeNull();
+
+    // Subsequent focus update triggers recovery sync and brings hands back
+    provider.setFocusSec(0.5);
+    await vi.waitFor(() => expect(provider.status).toBe("ready"));
+    expect(provider.getFrameAt(0.5)).not.toBeNull();
+    provider.dispose();
+  });
 });

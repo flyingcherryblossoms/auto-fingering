@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import type { Cursor, OpenSheetMusicDisplay } from "opensheetmusicdisplay";
 import type {
   CursorSyncTarget,
@@ -138,6 +138,7 @@ export interface ScoreRendererHandle {
   hitTestNoteAtClientPoint?(clientX: number, clientY: number): OsmdNoteHit | null;
   hitTestMeasureAtClientPoint?(clientX: number, clientY: number): number | null;
   getCursorOffsetX?(): number | null;
+  getCursorElement?(): HTMLElement | null;
   getSelectedNoteRect?(): PopoverAnchorRect | null;
   scrollToMeasure(measureIndex: number, scrollContainer: HTMLElement | null): void;
   syncCursor?: (target: CursorSyncTarget | null) => void;
@@ -375,6 +376,12 @@ function pickBestGraphicalEntryIndex(
   return narrowed[0];
 }
 
+export interface MatchMeasureNotesCache {
+  noteByUid: Map<string, NoteEvent>;
+  eventsByMeasure: Map<number, NoteEvent[]>;
+  graphicalByMeasure: Map<number, GraphicalNoteEntry[]>;
+}
+
 /**
  * Matches score items (anchors, diffs, or selected note) to exact OSMD SVG noteheads
  * using measureIndex, midi, staff, TieContinuation exclusion, and chronological onset ordering.
@@ -384,17 +391,25 @@ export function matchMeasureGraphicalNotes<T extends MatchableScoreItem>(
   items: T[],
   noteEvents: NoteEvent[],
   includeTieStops: boolean,
-  onMatch: (item: T, noteSvg: SVGGElement, headIndex: number) => void
+  onMatch: (item: T, noteSvg: SVGGElement, headIndex: number) => void,
+  cache?: MatchMeasureNotesCache
 ): void {
   if (!measureList || items.length === 0) return;
 
-  const noteByUid = new Map<string, NoteEvent>();
-  const eventsByMeasure = new Map<number, NoteEvent[]>();
-  for (const ev of noteEvents) {
-    noteByUid.set(ev.noteUid, ev);
-    const list = eventsByMeasure.get(ev.measureIndex) ?? [];
-    list.push(ev);
-    eventsByMeasure.set(ev.measureIndex, list);
+  let noteByUid: Map<string, NoteEvent>;
+  let eventsByMeasure: Map<number, NoteEvent[]>;
+  if (cache) {
+    noteByUid = cache.noteByUid;
+    eventsByMeasure = cache.eventsByMeasure;
+  } else {
+    noteByUid = new Map<string, NoteEvent>();
+    eventsByMeasure = new Map<number, NoteEvent[]>();
+    for (const ev of noteEvents) {
+      noteByUid.set(ev.noteUid, ev);
+      const list = eventsByMeasure.get(ev.measureIndex) ?? [];
+      list.push(ev);
+      eventsByMeasure.set(ev.measureIndex, list);
+    }
   }
 
   const itemsByMeasure = new Map<number, T[]>();
@@ -408,7 +423,11 @@ export function matchMeasureGraphicalNotes<T extends MatchableScoreItem>(
     const row = measureList[mIdx];
     if (!row) continue;
 
-    const gEntries = collectMeasureGraphicalNotes(row);
+    let gEntries = cache?.graphicalByMeasure.get(mIdx);
+    if (!gEntries) {
+      gEntries = collectMeasureGraphicalNotes(row);
+      cache?.graphicalByMeasure.set(mIdx, gEntries);
+    }
     if (gEntries.length === 0) continue;
 
     const used = new Set<number>();
@@ -491,13 +510,75 @@ export function createOsmdScoreRenderer(container: HTMLElement): ScoreRendererHa
     });
 
   let lastCursorKey: CursorSyncTarget | null = null;
+  let lastHighlightedMeasure: number | null | undefined = undefined;
+  let lastSelectedNote: NoteEvent | null | undefined = undefined;
   let currentNoteEvents: NoteEvent[] = [];
+  let noteLookupCache: MatchMeasureNotesCache = {
+    noteByUid: new Map(),
+    eventsByMeasure: new Map(),
+    graphicalByMeasure: new Map(),
+  };
+  let bboxCache = new WeakMap<SVGGraphicsElement, DOMRect>();
+  const trackedMarkers = new Map<
+    string,
+    { markers: Element[]; hosts: Array<{ el: Element; attr: string }> }
+  >();
   let practiceNotes: NoteEvent[] | undefined;
   const practiceHeads = new Map<SVGGraphicsElement, number>();
   let currentScoreDoc: ScoreDocument | null = null;
   let cachedFingeringNodes: IndexedFingeringNode[] | null = null;
   let cachedEhsGeometry: EhsExtractedGeometry | null = null;
   const ehsApplier = createEhsOsmdOverlayApplier(container);
+
+  const rebuildNoteEventMaps = (events: NoteEvent[]) => {
+    const noteByUid = new Map<string, NoteEvent>();
+    const eventsByMeasure = new Map<number, NoteEvent[]>();
+    for (const ev of events) {
+      noteByUid.set(ev.noteUid, ev);
+      let list = eventsByMeasure.get(ev.measureIndex);
+      if (!list) {
+        list = [];
+        eventsByMeasure.set(ev.measureIndex, list);
+      }
+      list.push(ev);
+    }
+    noteLookupCache = {
+      noteByUid,
+      eventsByMeasure,
+      graphicalByMeasure: noteLookupCache.graphicalByMeasure,
+    };
+  };
+
+  const getCachedBBox = (el: SVGGraphicsElement): DOMRect | null => {
+    const cached = bboxCache.get(el);
+    if (cached) return cached;
+    if (typeof el.getBBox !== "function") return null;
+    try {
+      const box = el.getBBox();
+      bboxCache.set(el, box);
+      return box;
+    } catch {
+      return null;
+    }
+  };
+
+  const trackMarker = (markerAttr: string, markerEl: Element) => {
+    let bucket = trackedMarkers.get(markerAttr);
+    if (!bucket) {
+      bucket = { markers: [], hosts: [] };
+      trackedMarkers.set(markerAttr, bucket);
+    }
+    bucket.markers.push(markerEl);
+  };
+
+  const trackHostAttr = (markerAttr: string, hostEl: Element, hostAttr: string) => {
+    let bucket = trackedMarkers.get(markerAttr);
+    if (!bucket) {
+      bucket = { markers: [], hosts: [] };
+      trackedMarkers.set(markerAttr, bucket);
+    }
+    bucket.hosts.push({ el: hostEl, attr: hostAttr });
+  };
 
   const buildFingeringNodeIndex = (): IndexedFingeringNode[] => {
     const nodes: IndexedFingeringNode[] = [];
@@ -619,9 +700,20 @@ export function createOsmdScoreRenderer(container: HTMLElement): ScoreRendererHa
   };
 
   const clearElementsByAttr = (markerAttr: string, hostAttr?: string) => {
-    container.querySelectorAll(`[${markerAttr}='true']`).forEach((node) => node.remove());
+    const bucket = trackedMarkers.get(markerAttr);
+    if (bucket) {
+      for (let i = 0; i < bucket.markers.length; i++) {
+        bucket.markers[i].remove();
+      }
+      for (let i = 0; i < bucket.hosts.length; i++) {
+        bucket.hosts[i].el.removeAttribute(bucket.hosts[i].attr);
+      }
+      bucket.markers.length = 0;
+      bucket.hosts.length = 0;
+      return;
+    }
     if (hostAttr) {
-      container.querySelectorAll(`[${hostAttr}]`).forEach((node) => node.removeAttribute(hostAttr));
+      trackedMarkers.set(markerAttr, { markers: [], hosts: [] });
     }
   };
 
@@ -640,7 +732,8 @@ export function createOsmdScoreRenderer(container: HTMLElement): ScoreRendererHa
         // the entire chord. Target the individual head for color and geometry.
         const head = group.querySelectorAll<SVGGraphicsElement>(".vf-notehead")[index];
         onMatch(item, group, head ?? group);
-      }
+      },
+      noteLookupCache
     );
   };
 
@@ -695,6 +788,11 @@ export function createOsmdScoreRenderer(container: HTMLElement): ScoreRendererHa
     practiceHeads.clear();
     cachedFingeringNodes = null;
     cachedEhsGeometry = null;
+    noteLookupCache.graphicalByMeasure.clear();
+    bboxCache = new WeakMap<SVGGraphicsElement, DOMRect>();
+    trackedMarkers.clear();
+    lastHighlightedMeasure = undefined;
+    lastSelectedNote = undefined;
     ehsApplier.reset();
     lastCursorKey = null;
     osmd.cursor?.hide();
@@ -757,6 +855,7 @@ export function createOsmdScoreRenderer(container: HTMLElement): ScoreRendererHa
     setNoteEvents(events: NoteEvent[]) {
       if (events !== currentNoteEvents) {
         currentNoteEvents = events;
+        rebuildNoteEventMaps(events);
         cachedFingeringNodes = null;
         cachedEhsGeometry = null;
       }
@@ -831,28 +930,28 @@ export function createOsmdScoreRenderer(container: HTMLElement): ScoreRendererHa
     },
 
     highlightMeasure(measureIndex: number | null) {
+      if (measureIndex === lastHighlightedMeasure) return;
+      lastHighlightedMeasure = measureIndex;
       clearElementsByAttr("data-studio-highlight", "data-active-measure");
       if (measureIndex === null) return;
       const els = getMeasureSvgElements(measureIndex);
       for (const g of els) {
         g.setAttribute("data-active-measure", "true");
-        if (typeof g.getBBox === "function") {
-          try {
-            const box = g.getBBox();
-            const svgNs = "http://www.w3.org/2000/svg";
-            const rect = container.ownerDocument.createElementNS(svgNs, "rect");
-            rect.setAttribute("data-studio-highlight", "true");
-            rect.setAttribute("x", String(box.x - 4));
-            rect.setAttribute("y", String(box.y - 6));
-            rect.setAttribute("width", String(Math.max(12, box.width + 8)));
-            rect.setAttribute("height", String(Math.max(24, box.height + 12)));
-            rect.setAttribute("rx", "6");
-            rect.setAttribute("fill", "rgba(13, 148, 136, 0.075)");
-            rect.setAttribute("pointer-events", "none");
-            g.insertBefore(rect, g.firstChild);
-          } catch {
-            // SVG getBBox unavailable in non-layout environments
-          }
+        trackHostAttr("data-studio-highlight", g, "data-active-measure");
+        const box = getCachedBBox(g);
+        if (box) {
+          const svgNs = "http://www.w3.org/2000/svg";
+          const rect = container.ownerDocument.createElementNS(svgNs, "rect");
+          rect.setAttribute("data-studio-highlight", "true");
+          rect.setAttribute("x", String(box.x - 4));
+          rect.setAttribute("y", String(box.y - 6));
+          rect.setAttribute("width", String(Math.max(12, box.width + 8)));
+          rect.setAttribute("height", String(Math.max(24, box.height + 12)));
+          rect.setAttribute("rx", "6");
+          rect.setAttribute("fill", "rgba(13, 148, 136, 0.075)");
+          rect.setAttribute("pointer-events", "none");
+          g.insertBefore(rect, g.firstChild);
+          trackMarker("data-studio-highlight", rect);
         }
       }
     },
@@ -866,24 +965,22 @@ export function createOsmdScoreRenderer(container: HTMLElement): ScoreRendererHa
         const els = getMeasureSvgElements(m);
         for (const g of els) {
           g.setAttribute("data-ab-loop-measure", "true");
-          if (typeof g.getBBox === "function") {
-            try {
-              const box = g.getBBox();
-              const svgNs = "http://www.w3.org/2000/svg";
-              const rect = container.ownerDocument.createElementNS(svgNs, "rect");
-              rect.setAttribute("data-studio-ab-loop", "true");
-              rect.setAttribute("x", String(box.x - 2));
-              rect.setAttribute("y", String(box.y - 4));
-              rect.setAttribute("width", String(Math.max(10, box.width + 4)));
-              rect.setAttribute("height", String(Math.max(20, box.height + 8)));
-              rect.setAttribute("rx", "4");
-              rect.setAttribute("fill", "rgba(79, 70, 229, 0.10)");
-              rect.setAttribute("stroke", "rgba(79, 70, 229, 0.45)");
-              rect.setAttribute("stroke-width", "1.2");
-              g.insertBefore(rect, g.firstChild);
-            } catch {
-              // SVG getBBox unavailable in non-layout environments
-            }
+          trackHostAttr("data-studio-ab-loop", g, "data-ab-loop-measure");
+          const box = getCachedBBox(g);
+          if (box) {
+            const svgNs = "http://www.w3.org/2000/svg";
+            const rect = container.ownerDocument.createElementNS(svgNs, "rect");
+            rect.setAttribute("data-studio-ab-loop", "true");
+            rect.setAttribute("x", String(box.x - 2));
+            rect.setAttribute("y", String(box.y - 4));
+            rect.setAttribute("width", String(Math.max(10, box.width + 4)));
+            rect.setAttribute("height", String(Math.max(20, box.height + 8)));
+            rect.setAttribute("rx", "4");
+            rect.setAttribute("fill", "rgba(79, 70, 229, 0.10)");
+            rect.setAttribute("stroke", "rgba(79, 70, 229, 0.45)");
+            rect.setAttribute("stroke-width", "1.2");
+            g.insertBefore(rect, g.firstChild);
+            trackMarker("data-studio-ab-loop", rect);
           }
         }
       }
@@ -915,22 +1012,20 @@ export function createOsmdScoreRenderer(container: HTMLElement): ScoreRendererHa
       clearElementsByAttr("data-studio-anchor-marker", "data-anchor-note");
       iterateMeasureGraphicalNotes(anchors, false, (matched, noteSvg, head) => {
         head.setAttribute("data-anchor-note", matched.noteUid);
-        if (typeof head.getBBox === "function") {
-          try {
-            const box = head.getBBox();
-            const svgNs = "http://www.w3.org/2000/svg";
-            const dot = container.ownerDocument.createElementNS(svgNs, "circle");
-            dot.setAttribute("data-studio-anchor-marker", "true");
-            dot.setAttribute("cx", String(box.x + box.width / 2));
-            dot.setAttribute("cy", String(box.y - 6));
-            dot.setAttribute("r", "4");
-            dot.setAttribute("fill", "#dc2626");
-            dot.setAttribute("stroke", "#ffffff");
-            dot.setAttribute("stroke-width", "1.2");
-            noteSvg.appendChild(dot);
-          } catch {
-            // ignore non-layout SVG
-          }
+        trackHostAttr("data-studio-anchor-marker", head, "data-anchor-note");
+        const box = getCachedBBox(head);
+        if (box) {
+          const svgNs = "http://www.w3.org/2000/svg";
+          const dot = container.ownerDocument.createElementNS(svgNs, "circle");
+          dot.setAttribute("data-studio-anchor-marker", "true");
+          dot.setAttribute("cx", String(box.x + box.width / 2));
+          dot.setAttribute("cy", String(box.y - 6));
+          dot.setAttribute("r", "4");
+          dot.setAttribute("fill", "#dc2626");
+          dot.setAttribute("stroke", "#ffffff");
+          dot.setAttribute("stroke-width", "1.2");
+          noteSvg.appendChild(dot);
+          trackMarker("data-studio-anchor-marker", dot);
         }
       });
     },
@@ -939,24 +1034,22 @@ export function createOsmdScoreRenderer(container: HTMLElement): ScoreRendererHa
       clearElementsByAttr("data-studio-diff-marker", "data-diff-note");
       iterateMeasureGraphicalNotes(diffs, false, (matched, noteSvg, head) => {
         head.setAttribute("data-diff-note", matched.noteUid);
-        if (typeof head.getBBox === "function") {
-          try {
-            const box = head.getBBox();
-            const svgNs = "http://www.w3.org/2000/svg";
-            const badge = container.ownerDocument.createElementNS(svgNs, "rect");
-            badge.setAttribute("data-studio-diff-marker", "true");
-            badge.setAttribute("x", String(box.x - 3));
-            badge.setAttribute("y", String(box.y - 3));
-            badge.setAttribute("width", String(Math.max(14, box.width + 6)));
-            badge.setAttribute("height", String(Math.max(14, box.height + 6)));
-            badge.setAttribute("rx", "4");
-            badge.setAttribute("fill", "rgba(124, 58, 237, 0.14)");
-            badge.setAttribute("stroke", "#7c3aed");
-            badge.setAttribute("stroke-width", "1.5");
-            noteSvg.insertBefore(badge, noteSvg.firstChild);
-          } catch {
-            // ignore non-layout SVG
-          }
+        trackHostAttr("data-studio-diff-marker", head, "data-diff-note");
+        const box = getCachedBBox(head);
+        if (box) {
+          const svgNs = "http://www.w3.org/2000/svg";
+          const badge = container.ownerDocument.createElementNS(svgNs, "rect");
+          badge.setAttribute("data-studio-diff-marker", "true");
+          badge.setAttribute("x", String(box.x - 3));
+          badge.setAttribute("y", String(box.y - 3));
+          badge.setAttribute("width", String(Math.max(14, box.width + 6)));
+          badge.setAttribute("height", String(Math.max(14, box.height + 6)));
+          badge.setAttribute("rx", "4");
+          badge.setAttribute("fill", "rgba(124, 58, 237, 0.14)");
+          badge.setAttribute("stroke", "#7c3aed");
+          badge.setAttribute("stroke-width", "1.5");
+          noteSvg.insertBefore(badge, noteSvg.firstChild);
+          trackMarker("data-studio-diff-marker", badge);
         }
       });
     },
@@ -971,24 +1064,22 @@ export function createOsmdScoreRenderer(container: HTMLElement): ScoreRendererHa
         const els = getMeasureSvgElements(diff.measureIndex);
         for (const g of els) {
           g.setAttribute("data-variant-diff-measure", "true");
-          if (typeof g.getBBox === "function") {
-            try {
-              const box = g.getBBox();
-              const svgNs = "http://www.w3.org/2000/svg";
-              const rect = container.ownerDocument.createElementNS(svgNs, "rect");
-              rect.setAttribute("data-studio-variant-diff", "true");
-              rect.setAttribute("x", String(box.x - 2));
-              rect.setAttribute("y", String(box.y - 4));
-              rect.setAttribute("width", String(Math.max(10, box.width + 4)));
-              rect.setAttribute("height", String(Math.max(20, box.height + 8)));
-              rect.setAttribute("rx", "4");
-              rect.setAttribute("fill", "rgba(13, 148, 136, 0.14)");
-              rect.setAttribute("stroke", "rgba(13, 148, 136, 0.65)");
-              rect.setAttribute("stroke-width", "1.4");
-              g.insertBefore(rect, g.firstChild);
-            } catch {
-              // SVG getBBox unavailable in non-layout environments
-            }
+          trackHostAttr("data-studio-variant-diff", g, "data-variant-diff-measure");
+          const box = getCachedBBox(g);
+          if (box) {
+            const svgNs = "http://www.w3.org/2000/svg";
+            const rect = container.ownerDocument.createElementNS(svgNs, "rect");
+            rect.setAttribute("data-studio-variant-diff", "true");
+            rect.setAttribute("x", String(box.x - 2));
+            rect.setAttribute("y", String(box.y - 4));
+            rect.setAttribute("width", String(Math.max(10, box.width + 4)));
+            rect.setAttribute("height", String(Math.max(20, box.height + 8)));
+            rect.setAttribute("rx", "4");
+            rect.setAttribute("fill", "rgba(13, 148, 136, 0.14)");
+            rect.setAttribute("stroke", "rgba(13, 148, 136, 0.65)");
+            rect.setAttribute("stroke-width", "1.4");
+            g.insertBefore(rect, g.firstChild);
+            trackMarker("data-studio-variant-diff", rect);
           }
         }
       }
@@ -1013,27 +1104,27 @@ export function createOsmdScoreRenderer(container: HTMLElement): ScoreRendererHa
     },
 
     highlightSelectedNote(note: NoteEvent | null) {
+      if (note === lastSelectedNote) return;
+      lastSelectedNote = note;
       clearElementsByAttr("data-studio-selected-note", "data-selected-note");
       if (!note) return;
       iterateMeasureGraphicalNotes([note], true, (matched, noteSvg, head) => {
         head.setAttribute("data-selected-note", matched.noteUid);
-        if (typeof head.getBBox === "function") {
-          try {
-            const box = head.getBBox();
-            const svgNs = "http://www.w3.org/2000/svg";
-            const ring = container.ownerDocument.createElementNS(svgNs, "circle");
-            ring.setAttribute("data-studio-selected-note", "true");
-            ring.setAttribute("cx", String(box.x + box.width / 2));
-            ring.setAttribute("cy", String(box.y + box.height / 2));
-            ring.setAttribute("r", String(Math.max(10, Math.max(box.width, box.height) * 0.65)));
-            ring.setAttribute("fill", "none");
-            ring.setAttribute("stroke", matched.hand === "RH" ? "#08796f" : "#5344bd");
-            ring.setAttribute("pointer-events", "none");
-            ring.setAttribute("stroke-width", "2");
-            noteSvg.appendChild(ring);
-          } catch {
-            // ignore non-layout SVG
-          }
+        trackHostAttr("data-studio-selected-note", head, "data-selected-note");
+        const box = getCachedBBox(head);
+        if (box) {
+          const svgNs = "http://www.w3.org/2000/svg";
+          const ring = container.ownerDocument.createElementNS(svgNs, "circle");
+          ring.setAttribute("data-studio-selected-note", "true");
+          ring.setAttribute("cx", String(box.x + box.width / 2));
+          ring.setAttribute("cy", String(box.y + box.height / 2));
+          ring.setAttribute("r", String(Math.max(10, Math.max(box.width, box.height) * 0.65)));
+          ring.setAttribute("fill", "none");
+          ring.setAttribute("stroke", matched.hand === "RH" ? "#0d8576" : "#3662d9");
+          ring.setAttribute("pointer-events", "none");
+          ring.setAttribute("stroke-width", "2");
+          noteSvg.appendChild(ring);
+          trackMarker("data-studio-selected-note", ring);
         }
       });
     },
@@ -1185,6 +1276,12 @@ export function createOsmdScoreRenderer(container: HTMLElement): ScoreRendererHa
       return elRect.left - containerRect.left;
     },
 
+    getCursorElement() {
+      const el = osmd?.cursor?.cursorElement;
+      if (!el || osmd?.cursor?.Hidden) return null;
+      return el;
+    },
+
     getSelectedNoteRect() {
       const el = container.querySelector<SVGGElement>("[data-selected-note]");
       if (!el) return null;
@@ -1298,8 +1395,12 @@ export function createOsmdScoreRenderer(container: HTMLElement): ScoreRendererHa
       (osmd as unknown as { dispose?: () => void }).dispose?.();
       osmd.cursor?.hide();
       lastCursorKey = null;
+      lastHighlightedMeasure = undefined;
+      lastSelectedNote = undefined;
       cachedFingeringNodes = null;
       cachedEhsGeometry = null;
+      noteLookupCache.graphicalByMeasure.clear();
+      bboxCache = new WeakMap<SVGGraphicsElement, DOMRect>();
       ehsApplier.reset();
       clearElementsByAttr("data-studio-highlight", "data-active-measure");
       clearElementsByAttr("data-studio-ab-loop", "data-ab-loop-measure");
@@ -1307,6 +1408,7 @@ export function createOsmdScoreRenderer(container: HTMLElement): ScoreRendererHa
       clearElementsByAttr("data-studio-diff-marker", "data-diff-note");
       clearElementsByAttr("data-studio-variant-diff", "data-variant-diff-measure");
       clearElementsByAttr("data-studio-selected-note", "data-selected-note");
+      trackedMarkers.clear();
       container.innerHTML = "";
     },
   };
@@ -1586,15 +1688,24 @@ export function ScoreViewer({
     rendererRef.current.markDiffNotes?.(diffNotes);
   }, [measureGeometry, diffNotes, noteEvents]);
 
+  const noteByUid = useMemo(() => {
+    const map = new Map<string, NoteEvent>();
+    for (let i = 0; i < noteEvents.length; i++) {
+      map.set(noteEvents[i].noteUid, noteEvents[i]);
+    }
+    return map;
+  }, [noteEvents]);
+
   useEffect(() => {
     if (!measureGeometry || !rendererRef.current) return;
+    if (playbackFrame?.state === "playing") {
+      rendererRef.current.highlightSelectedNote?.(null);
+      return;
+    }
     rendererRef.current.setNoteEvents?.(noteEvents);
-    const selectedNote =
-      selectedNoteUid !== null
-        ? noteEvents.find((n) => n.noteUid === selectedNoteUid) ?? null
-        : null;
+    const selectedNote = selectedNoteUid !== null ? (noteByUid.get(selectedNoteUid) ?? null) : null;
     rendererRef.current.highlightSelectedNote?.(selectedNote);
-  }, [measureGeometry, selectedNoteUid, noteEvents]);
+  }, [measureGeometry, selectedNoteUid, noteEvents, noteByUid, playbackFrame?.state]);
 
   useEffect(() => {
     if (!measureGeometry) return;
@@ -1843,19 +1954,30 @@ export function ScoreViewer({
     });
   }, [measureGeometry, layoutMode, playbackFrame, playbackFrameChannel, manualScrollPaused, cursorTarget]);
 
-  // Page mode: keep cursor visible with a single vertical scroll only when it leaves the viewport
+  // Page mode: keep cursor visible with a single vertical scroll only when it leaves the viewport.
+  // Defers measurement to rAF so we do not force synchronous layout right after syncCursor() writes styles.
   useEffect(() => {
     if (!measureGeometry || layoutMode !== "page" || playbackFrame?.state !== "playing") return;
     const scroller = scrollContainerRef.current;
-    const cursorEl = scroller?.querySelector<HTMLElement>("img[id^='cursorImg']");
-    if (!scroller || !cursorEl) return;
-    const sr = scroller.getBoundingClientRect();
-    const cr = cursorEl.getBoundingClientRect();
-    if (cr.height <= 0) return;
-    if (cr.top < sr.top + 8 || cr.bottom > sr.bottom - 8) {
-      programmaticScrollUntilRef.current = Date.now() + 80;
-      scroller.scrollTop += cr.top - sr.top - sr.height * 0.25;
+    if (!scroller) return;
+    const checkScroll = () => {
+      const cursorEl =
+        rendererRef.current?.getCursorElement?.() ??
+        scroller.querySelector<HTMLElement>("img[id^='cursorImg']");
+      if (!cursorEl) return;
+      const sr = scroller.getBoundingClientRect();
+      const cr = cursorEl.getBoundingClientRect();
+      if (cr.height <= 0) return;
+      if (cr.top < sr.top + 8 || cr.bottom > sr.bottom - 8) {
+        programmaticScrollUntilRef.current = Date.now() + 80;
+        scroller.scrollTop += cr.top - sr.top - sr.height * 0.25;
+      }
+    };
+    if (typeof requestAnimationFrame === "function") {
+      const id = requestAnimationFrame(checkScroll);
+      return () => cancelAnimationFrame(id);
     }
+    checkScroll();
   }, [measureGeometry, layoutMode, playbackFrame?.state, cursorTarget]);
 
   const markManualScroll = () => {

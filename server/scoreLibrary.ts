@@ -1,9 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
+import zlib from "node:zlib";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Plugin } from "vite";
 
 const ALLOWED = /\.(musicxml|xml|mxl)$/i;
+const TEXT_XML = /\.(musicxml|xml)$/i;
 const MAX_BYTES = 50 * 1024 * 1024;
 
 /** Shared score library on disk so every device on the LAN sees uploaded scores. */
@@ -32,7 +34,23 @@ export function scoreLibraryPlugin(dir = path.resolve(process.cwd(), "uploaded-s
     const file = path.join(dir, name);
     if (req.method === "GET") {
       if (!fs.existsSync(file)) return send(404, { error: "not found" });
-      return send(200, fs.readFileSync(file), "application/octet-stream");
+      const stat = fs.statSync(file);
+      const etag = `"${stat.size.toString(16)}-${Math.trunc(stat.mtimeMs).toString(16)}"`;
+      res.setHeader("ETag", etag);
+      res.setHeader("Cache-Control", "no-cache");
+      if (req.headers["if-none-match"] === etag) {
+        res.statusCode = 304;
+        res.end();
+        return;
+      }
+      const raw = fs.readFileSync(file);
+      const acceptEnc = String(req.headers["accept-encoding"] ?? "");
+      if (TEXT_XML.test(name) && raw.length >= 1024 && acceptEnc.includes("gzip")) {
+        res.setHeader("Content-Encoding", "gzip");
+        res.setHeader("Vary", "Accept-Encoding");
+        return send(200, zlib.gzipSync(raw, { level: 1 }), "application/octet-stream");
+      }
+      return send(200, raw, "application/octet-stream");
     }
     if (req.method === "PUT") {
       const chunks: Buffer[] = [];

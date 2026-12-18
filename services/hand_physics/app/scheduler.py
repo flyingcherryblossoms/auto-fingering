@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import OrderedDict
 from dataclasses import dataclass, field
+import json
 import math
 import threading
 import time
@@ -42,6 +43,7 @@ MIN_HAND_SEPARATION_X_MM: float = 65.0
 MIN_TIP_CLEARANCE_X_MM: float = 45.0
 UNAFFECTED_KEY_RADIUS_MM: float = 36.0
 
+_FRAME_ADAPTER: TypeAdapter[HandSimFrame] = TypeAdapter(HandSimFrame)
 _FRAME_LIST_ADAPTER: TypeAdapter[list[HandSimFrame]] = TypeAdapter(list[HandSimFrame])
 
 
@@ -73,11 +75,19 @@ def _summarize_window_hands(frames: Sequence[HandSimFrame]) -> dict[Hand, _HandW
     return summaries
 
 
-def _pack_frames(frames: Sequence[HandSimFrame]) -> bytes:
+def _pack_frames(frames: Sequence[HandSimFrame]) -> tuple[bytes, float | None, float | None, int]:
     if not frames:
-        return b""
+        return b"", None, None, -1
     raw = _FRAME_LIST_ADAPTER.dump_json(list(frames), exclude_none=True)
-    return zlib.compress(raw, level=1)
+    first_t = float(frames[0].timeSec)
+    last_t = float(frames[-1].timeSec)
+    tail_offset = -1
+    if len(frames) > 1:
+        first_len = len(_FRAME_ADAPTER.dump_json(frames[0], exclude_none=True))
+        cand = 1 + first_len + 1  # skip leading '[' + first frame + ','
+        if cand < len(raw) and raw[cand - 1 : cand] == b",":
+            tail_offset = cand
+    return zlib.compress(raw, level=1), first_t, last_t, tail_offset
 
 
 def _unpack_frames(packed: bytes) -> list[HandSimFrame]:
@@ -103,6 +113,9 @@ class CachedWindow:
     single_hand_simulated: Hand | None = None
     reused: bool = False
     preserved_hand: Hand | None = None
+    first_time_sec: float | None = None
+    last_time_sec: float | None = None
+    tail_offset: int = -1
 
     @classmethod
     def from_frames(
@@ -120,11 +133,12 @@ class CachedWindow:
         reused: bool = False,
         preserved_hand: Hand | None = None,
     ) -> "CachedWindow":
+        packed, first_t, last_t, tail_offset = _pack_frames(frames)
         return cls(
             index=index,
             t_start=t_start,
             t_end=t_end,
-            _packed_frames=_pack_frames(frames),
+            _packed_frames=packed,
             frame_count=len(frames),
             hand_summaries=_summarize_window_hands(frames),
             final_qpos=final_qpos,
@@ -134,6 +148,9 @@ class CachedWindow:
             single_hand_simulated=single_hand_simulated,
             reused=reused,
             preserved_hand=preserved_hand,
+            first_time_sec=first_t,
+            last_time_sec=last_t,
+            tail_offset=tail_offset,
         )
 
     @property
@@ -416,6 +433,52 @@ def merge_window_frames(windows: Iterable[CachedWindow]) -> list[HandSimFrame]:
     return out
 
 
+def merge_window_frames_json(windows: Iterable[CachedWindow]) -> bytes:
+    """Splice compressed window JSON directly without Pydantic deserialization/re-serialization."""
+    ordered = sorted(windows, key=lambda w: w.index)
+    parts: list[bytes] = []
+    last_emitted_t: float | None = None
+
+    for win in ordered:
+        if not win._packed_frames or win.frame_count <= 0:
+            continue
+        raw = zlib.decompress(win._packed_frames)
+        if len(raw) <= 2:
+            continue
+
+        # Fast path when window timestamps are strictly monotonic after previous window
+        if (
+            last_emitted_t is None
+            or (win.first_time_sec is not None and win.first_time_sec > last_emitted_t + 1e-6)
+        ):
+            parts.append(raw[1:-1])
+            last_emitted_t = win.last_time_sec
+            continue
+
+        # Common adjacent-window boundary: only frame 0 duplicates previous window's last timestamp
+        if (
+            win.tail_offset > 0
+            and win.last_time_sec is not None
+            and win.last_time_sec > last_emitted_t + 1e-6
+        ):
+            parts.append(raw[win.tail_offset : -1])
+            last_emitted_t = win.last_time_sec
+            continue
+
+        # Fallback for overlapping multi-frame edges
+        filtered = [
+            fr
+            for fr in _FRAME_LIST_ADAPTER.validate_json(raw)
+            if last_emitted_t is None or float(fr.timeSec) > last_emitted_t + 1e-6
+        ]
+        if filtered:
+            chunk = _FRAME_LIST_ADAPTER.dump_json(filtered, exclude_none=True)
+            parts.append(chunk[1:-1])
+            last_emitted_t = float(filtered[-1].timeSec)
+
+    return b"[" + b",".join(parts) + b"]"
+
+
 def _resolve_priority_indices(
     bounds: Sequence[tuple[float, float]],
     focus_sec: float | None,
@@ -619,6 +682,9 @@ class WindowedSimulationScheduler:
                         single_hand_simulated=prev_win.single_hand_simulated,
                         reused=True,
                         preserved_hand=prev_win.preserved_hand,
+                        first_time_sec=prev_win.first_time_sec,
+                        last_time_sec=prev_win.last_time_sec,
+                        tail_offset=prev_win.tail_offset,
                     )
                     entry.reused_window_indices.add(idx)
                     self._total_cache_hits += 1
@@ -793,7 +859,10 @@ class WindowedSimulationScheduler:
                 if self._closed:
                     return
                 while not self._closed and (self._priority_inflight > 0 or not self._pending_tasks):
-                    self._cond.wait(timeout=0.05)
+                    if not self._pending_tasks and self._priority_inflight == 0:
+                        self._cond.wait()
+                    else:
+                        self._cond.wait(timeout=0.05)
                 if self._closed:
                     return
 
@@ -1074,6 +1143,99 @@ class WindowedSimulationScheduler:
                     cachedScores=len(self._cache),
                 ),
             )
+
+    def has_entry(
+        self,
+        contacts_hash: str,
+        sample_rate_hz: float | None = None,
+    ) -> tuple[float, int, bool] | None:
+        """Check whether a cache entry exists and return `(sample_rate_hz, total_windows, complete)`."""
+        with self._lock:
+            entry = self._find_entry(contacts_hash, sample_rate_hz)
+            if entry is None:
+                return None
+            return entry.sample_rate_hz, len(entry.window_bounds), entry.is_complete
+
+    def get_ready_windows_json(
+        self,
+        contacts_hash: str,
+        *,
+        exclude_indices: Iterable[int] = (),
+        sample_rate_hz: float | None = None,
+        wait_ms: int = 0,
+        max_windows: int | None = None,
+        focus_epoch: int | None = None,
+    ) -> tuple[bytes, list[int], bool] | None:
+        """Return pre-serialized response JSON bytes without Pydantic frame re-validation."""
+        exclude_set = set(int(i) for i in exclude_indices)
+        deadline = time.monotonic() + max(0, int(wait_ms)) / 1000.0
+
+        with self._lock:
+            entry = self._find_entry(contacts_hash, sample_rate_hz)
+            if entry is None:
+                return None
+
+            while wait_ms > 0:
+                new_ready = sorted(set(entry.windows.keys()) - exclude_set)
+                if new_ready or entry.is_complete or self._closed:
+                    break
+                rem = deadline - time.monotonic()
+                if rem <= 0:
+                    break
+                self._cond.wait(timeout=min(0.05, rem))
+
+            all_new_indices = sorted(set(entry.windows.keys()) - exclude_set)
+            truncated = False
+            if max_windows is not None and max_windows > 0 and len(all_new_indices) > max_windows:
+                focus_idx = entry.focus_idx
+                forward = [i for i in all_new_indices if i >= focus_idx]
+                backward = [i for i in all_new_indices if i < focus_idx]
+                prioritized = (forward + backward)[:max_windows]
+                new_indices = sorted(prioritized)
+                truncated = True
+            else:
+                new_indices = all_new_indices
+
+            selected_windows = [entry.windows[i] for i in new_indices]
+            w0 = selected_windows[0].t_start if selected_windows else entry.score_start_sec
+            w1 = selected_windows[-1].t_end if selected_windows else entry.score_start_sec
+            ready_indices = (
+                sorted(exclude_set | set(new_indices))
+                if truncated
+                else sorted(entry.windows.keys())
+            )
+            batch_complete = entry.is_complete and not truncated
+            meta = {
+                "protocolVersion": HAND_SIM_PROTOCOL_VERSION,
+                "contactsHash": entry.key[0],
+                "handModel": "M",
+                "sampleRateHz": entry.sample_rate_hz,
+                "windowStartSec": w0,
+                "windowEndSec": w1,
+                "complete": batch_complete,
+                "readyWindowIndices": ready_indices,
+                "totalWindows": len(entry.window_bounds),
+                "windowSizeSec": entry.window_size_sec,
+                "scoreStartSec": entry.score_start_sec,
+                "scoreEndSec": entry.score_end_sec,
+                "cacheStats": {
+                    "cacheHits": len(entry.reused_window_indices) + entry.lookup_hits,
+                    "recomputedWindows": len(entry.simulated_window_indices),
+                    "preservedHands": len(entry.preserved_hand_windows),
+                    "totalWindows": len(entry.window_bounds),
+                    "readyWindows": len(entry.windows),
+                    "cachedScores": len(self._cache),
+                },
+            }
+            if focus_epoch is not None:
+                meta["focusEpoch"] = focus_epoch
+
+        # Decompress & splice frame JSON outside scheduler lock to avoid blocking physics worker
+        frames_json = merge_window_frames_json(selected_windows)
+        meta_json = json.dumps(meta, separators=(",", ":")).encode("utf-8")
+        # Splice `"frames":<frames_json>` right before the closing `}`
+        payload_bytes = meta_json[:-1] + b',"frames":' + frames_json + b"}"
+        return payload_bytes, ready_indices, batch_complete
 
     def reprioritize_focus(
         self,

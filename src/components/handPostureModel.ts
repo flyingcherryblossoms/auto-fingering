@@ -253,19 +253,40 @@ function contactWindows(scoreDoc: ScoreDocument, result: SolveResult, profile: H
   };
 }
 
+const postureIndexCache = new WeakMap<
+  ScoreDocument,
+  WeakMap<SolveResult, Map<string, HandPostureIndex>>
+>();
+
 /**
  * Precomputes fast per-hand lookup tables for 60fps `Hand Posture` evaluation.
+ * Memoized weakly by `(scoreDoc, solveResult, profile.preset)` so `UnifiedPiano88`
+ * and `useHandSimulationProvider` share one index without duplicating work or memory.
  */
 export function buildHandPostureIndex(
   scoreDoc: ScoreDocument,
   solveResult: SolveResult,
   profile: HandSpanProfile = DEFAULT_HAND_SPAN_PROFILE
 ): HandPostureIndex {
+  let bySolve = postureIndexCache.get(scoreDoc);
+  if (!bySolve) {
+    bySolve = new WeakMap();
+    postureIndexCache.set(scoreDoc, bySolve);
+  }
+  let byPreset = bySolve.get(solveResult);
+  if (!byPreset) {
+    byPreset = new Map();
+    bySolve.set(solveResult, byPreset);
+  }
+  const cacheKey = `${profile.preset}:${profile.avoidThumbOnBlack ? 1 : 0}:${profile.preferStablePosition ? 1 : 0}`;
+  const cached = byPreset.get(cacheKey);
+  if (cached) return cached;
+
   const sliceIndexById = new Map<string, number>();
   scoreDoc.onsetSlices.forEach((s, i) => sliceIndexById.set(s.sliceId, i));
   const forHand = contactWindows(scoreDoc, solveResult, profile);
 
-  return {
+  const built: HandPostureIndex = {
     scoreDoc,
     solveResult,
     spanPreset: profile.preset,
@@ -274,6 +295,8 @@ export function buildHandPostureIndex(
     rh: forHand("RH"),
     lh: forHand("LH"),
   };
+  byPreset.set(cacheKey, built);
+  return built;
 }
 
 function findLatestSliceIndexAt(sliceStartSec: number[], scoreSec: number): number {

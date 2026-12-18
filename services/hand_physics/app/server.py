@@ -9,8 +9,9 @@ from pathlib import Path
 from typing import Any
 
 import mujoco
-from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Query, Response, WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
+from starlette.middleware.gzip import GZipMiddleware
 
 from .protocol import (
     HAND_SIM_PROTOCOL_VERSION,
@@ -26,6 +27,7 @@ app = FastAPI(
     title="Auto-Fingering MuJoCo Hand Physics Service",
     version="0.1.0",
 )
+app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=1)
 
 
 @lru_cache(maxsize=1)
@@ -119,10 +121,10 @@ def get_windows(
     exclude: str | None = Query(default=None),
     sampleRateHz: float | None = Query(default=None, gt=0.0, le=500.0),
     waitMs: int = Query(default=0, ge=0, le=5000),
-) -> HandSimResponse:
+) -> Response:
     scheduler = get_scheduler()
     exclude_indices = _parse_exclude_indices(exclude)
-    res = scheduler.get_ready_windows(
+    res = scheduler.get_ready_windows_json(
         contacts_hash,
         exclude_indices=exclude_indices,
         sample_rate_hz=sampleRateHz,
@@ -130,7 +132,8 @@ def get_windows(
     )
     if res is None:
         raise HTTPException(status_code=404, detail=f"Unknown contactsHash: {contacts_hash}")
-    return res
+    payload_bytes, _ready, _complete = res
+    return Response(content=payload_bytes, media_type="application/json")
 
 
 @app.get(
@@ -169,6 +172,10 @@ async def physics_ws(websocket: WebSocket) -> None:
         async with send_lock:
             await websocket.send_json(payload_obj)
 
+    async def safe_send_text(payload_text: str) -> None:
+        async with send_lock:
+            await websocket.send_text(payload_text)
+
     async def stream_remaining(
         contacts_hash: str,
         sample_rate_hz: float,
@@ -176,26 +183,26 @@ async def physics_ws(websocket: WebSocket) -> None:
         focus_epoch: int | None,
     ) -> None:
         seen = set(initial_ready)
+        batch_windows = max(3, min(12, int(240 / max(1.0, float(sample_rate_hz)))))
         try:
             while True:
                 batch = await asyncio.to_thread(
-                    scheduler.get_ready_windows,
+                    scheduler.get_ready_windows_json,
                     contacts_hash,
                     exclude_indices=seen,
                     sample_rate_hz=sample_rate_hz,
                     wait_ms=250,
-                    max_windows=12,
+                    max_windows=batch_windows,
+                    focus_epoch=focus_epoch,
                 )
                 if batch is None:
                     return
-                newly_received = set(batch.readyWindowIndices or []) - seen
-                if newly_received or batch.complete:
+                payload_bytes, ready_indices, is_complete = batch
+                newly_received = set(ready_indices) - seen
+                if newly_received or is_complete:
                     seen.update(newly_received)
-                    payload_dict = batch.model_dump(exclude_none=True)
-                    if focus_epoch is not None:
-                        payload_dict["focusEpoch"] = focus_epoch
-                    await safe_send(payload_dict)
-                if batch.complete:
+                    await safe_send_text(payload_bytes.decode("utf-8"))
+                if is_complete:
                     return
         except asyncio.CancelledError:
             return
@@ -233,6 +240,52 @@ async def physics_ws(websocket: WebSocket) -> None:
                         session_id=payload.get("sessionId"),
                         focus_epoch=int(payload.get("focusEpoch") or 0),
                     )
+                continue
+
+            if (
+                msg_type in ("stream", "stream-cached")
+                and isinstance(payload, dict)
+                and (
+                    msg_type == "stream-cached"
+                    or payload.get("cachedOnly") is True
+                    or (
+                        isinstance(payload.get("request"), dict)
+                        and "contacts" not in payload["request"]
+                    )
+                )
+            ):
+                await stop_stream_task()
+                raw_meta = payload.get("request") if isinstance(payload.get("request"), dict) else payload
+                contacts_hash = raw_meta.get("contactsHash")
+                req_sr = raw_meta.get("sampleRateHz")
+                raw_exclude = payload.get("excludeIndices")
+                client_exclude = (
+                    [int(i) for i in raw_exclude if isinstance(i, int) and i >= 0]
+                    if isinstance(raw_exclude, list)
+                    else []
+                )
+                raw_epoch = raw_meta.get("focusEpoch", payload.get("focusEpoch"))
+                focus_epoch = int(raw_epoch) if isinstance(raw_epoch, int) else None
+                entry_info = (
+                    scheduler.has_entry(
+                        contacts_hash,
+                        float(req_sr) if isinstance(req_sr, (int, float)) else None,
+                    )
+                    if isinstance(contacts_hash, str) and contacts_hash
+                    else None
+                )
+                if entry_info is None:
+                    await safe_send({"status": "cache_miss"})
+                    continue
+                entry_sr, _total_windows, _complete = entry_info
+                stream_task = asyncio.create_task(
+                    stream_remaining(
+                        contacts_hash,
+                        entry_sr,
+                        client_exclude,
+                        focus_epoch,
+                    )
+                )
                 continue
 
             raw_req = payload.get("request", payload) if isinstance(payload, dict) else payload

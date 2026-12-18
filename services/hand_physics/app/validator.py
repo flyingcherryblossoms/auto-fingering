@@ -81,9 +81,9 @@ class HeldKeyContinuityReport:
 def _mj_pos_to_protocol_mm(pos_m: np.ndarray) -> Vec3Mm:
     """Convert MuJoCo Z-up world coordinates (m) to protocol [x_mm, y_svg_mm, z_mm]."""
     return (
-        float(pos_m[0]) * 1000.0,
-        -float(pos_m[1]) * 1000.0,
-        float(pos_m[2]) * 1000.0,
+        round(float(pos_m[0]) * 1000.0, 2),
+        round(-float(pos_m[1]) * 1000.0, 2),
+        round(float(pos_m[2]) * 1000.0, 2),
     )
 
 
@@ -91,7 +91,7 @@ def read_key_depths_mm(data: mujoco.MjData, rig_index: PianoRigIndex) -> list[fl
     """Read 88-key linear vertical travel (mm) directly from simulated key hinge angles."""
     qpos_keys = data.qpos[rig_index.key_qpos_adr]
     depths = rig_index.key_lever_mm * np.sin(qpos_keys)
-    return [float(d) for d in depths]
+    return [0.0 if abs(float(d)) < 1e-3 else round(float(d), 3) for d in depths]
 
 
 def inspect_contacts(
@@ -282,10 +282,10 @@ def build_validated_frame(
         rig = rig_index.hands[hand]
         q_hand = data.qpos[rig.qpos_idx]
         joint_angles = [
-            float(q_hand[0]) * 1000.0,
-            float(q_hand[1]) * 1000.0,
-            float(q_hand[2]) * 1000.0,
-            *[float(q_hand[i]) for i in range(3, 28)],
+            round(float(q_hand[0]) * 1000.0, 4),
+            round(float(q_hand[1]) * 1000.0, 4),
+            round(float(q_hand[2]) * 1000.0, 4),
+            *[round(float(q_hand[i]), 5) for i in range(3, 28)],
         ]
         tip_positions = [
             _mj_pos_to_protocol_mm(data.site_xpos[sid]) for sid in rig.tip_site_ids
@@ -303,12 +303,12 @@ def build_validated_frame(
             timingDeviation=hv.timing_deviation,
             unorderedArpeggio=hv.unordered_arpeggio,
             reasons=list(hv.reasons),
-            maxOverlapMm=hv.max_overlap_mm,
+            maxOverlapMm=0.0 if hv.max_overlap_mm < 1e-3 else round(hv.max_overlap_mm, 3),
             distalJointPositionsMm=distal_positions,
         )
 
     return HandSimFrame(
-        timeSec=step.time_sec,
+        timeSec=round(step.time_sec, 6),
         hands=HandSimHands(LH=hand_states["LH"], RH=hand_states["RH"]),
         keyDepthsMm=step.key_depths_mm,
         extraMidis=step.extra_midis if step.extra_midis else None,

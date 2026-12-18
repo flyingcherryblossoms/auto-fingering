@@ -223,8 +223,8 @@
 .step-position progress::-webkit-progress-bar { background-color: #dbe8e5; }
 .step-position progress::-webkit-progress-value { background-color: #177d70; border-radius: 4px; }
 .step-targets { min-width: 0; gap: 12px; overflow-x: auto; scrollbar-width: thin; }
-.step-hand { gap: 5px; font-weight: 550; color: #4a49a6; }
-.step-hand[data-hand=RH] { color: #0c695f; }
+.step-hand { gap: 5px; font-weight: 550; color: #2b54c4; }
+.step-hand[data-hand=RH] { color: #0c786a; }
 .step-note {
   padding: 3px 5px 3px 7px;
   gap: 5px;
@@ -234,8 +234,8 @@
   font-size: 15px;
   font-weight: 650;
 }
-.step-note b { background: #5147b8; color: white; font-size: 13px; width: 20px; line-height: 20px; text-align: center; border-radius: 50%; }
-.step-hand[data-hand=RH] b { background: #117c70; }
+.step-note b { background: #3662d9; color: white; font-size: 13px; width: 20px; line-height: 20px; text-align: center; border-radius: 50%; }
+.step-hand[data-hand=RH] b { background: #0d8576; }
 .step-note[data-hit] { background: #d2f4e6; color: #096343; box-shadow: inset 0 0 0 1px #8ad1b3; }
 .step-next { flex-shrink: 4; gap: 9px; }
 .step-next .step-note { font-size: 13px; background: transparent; padding: 0; box-shadow: none; gap: 3px; }
@@ -357,8 +357,8 @@
   .measure-number { display: block; }
 }
 .keyboard-scroll { scrollbar-width: thin; overscroll-behavior-x: contain; }
-[data-practice-hand="LH"] { --practice-ink: #5140c4; }
-[data-practice-hand="RH"] { --practice-ink: #007a6a; }
+[data-practice-hand="LH"] { --practice-ink: #3662d9; }
+[data-practice-hand="RH"] { --practice-ink: #0d8576; }
 [data-practice-hand], [data-practice-hand] path {
   fill: var(--practice-ink);
   stroke: var(--practice-ink);

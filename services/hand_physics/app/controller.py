@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Mapping
 
+import inspect
 import mujoco
 import numpy as np
 import osqp
@@ -15,6 +16,12 @@ try:
     _OSQP_KWARGS: dict[str, object] = {"algebra": "builtin"}
 except TypeError:
     _OSQP_KWARGS = {}
+
+_OSQP_SOLVE_KWARGS: dict[str, object] = (
+    {"raise_error": False}
+    if "raise_error" in inspect.signature(osqp.OSQP.solve).parameters
+    else {}
+)
 
 from .protocol import (
     HAND_SIM_KEY_COUNT,
@@ -662,7 +669,7 @@ class HandIKSolver:
                 break
 
             H += 1e-4 * np.eye(28)
-            P = sparse.csc_matrix(np.triu(H) + np.triu(H, 1).T)
+            P = sparse.csc_matrix(np.triu(H))
             l_bound = np.maximum(-0.25, rig.q_lo - q_cur)
             u_bound = np.minimum(0.25, rig.q_hi - q_cur)
 
@@ -678,7 +685,7 @@ class HandIKSolver:
                 eps_rel=1e-5,
                 max_iter=150,
             )
-            res = prob.solve()
+            res = prob.solve(**_OSQP_SOLVE_KWARGS)
             if res.x is None or not np.all(np.isfinite(res.x)):
                 break
             dq = res.x

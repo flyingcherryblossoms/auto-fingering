@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
 import { JSDOM } from "jsdom";
-import { createElement } from "react";
-import { act } from "react";
+import { StrictMode, act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import * as THREE from "three";
@@ -13,6 +12,8 @@ import { DEFAULT_HAND_SPAN_PROFILE } from "../src/domain/types";
 import { BackendHandSimulationProvider } from "../src/handSim/backendProvider";
 import { HandSimClient } from "../src/handSim/client";
 import type { HandSimulationProvider, HandSimulationStatus } from "../src/handSim/provider";
+import { useHandSimulationProvider } from "../src/handSim/useHandSimulationProvider";
+import type { PlaybackFrame, PlaybackFrameChannel } from "../src/audio/playbackEngine";
 import {
   HAND_SIM_KEY_COUNT,
   HAND_SIM_PROTOCOL_VERSION,
@@ -185,11 +186,12 @@ describe("ThreeHandOverlay math, posing, and backend provider", () => {
     expect(wristWorld.y).toBeCloseTo(0.042, 5);
     expect(wristWorld.z).toBeCloseTo(0.21, 5);
 
-    // Offscreen compositor enforces unified 0.46 opacity & NoBlending pass-through
+    // Offscreen compositor enforces unified 0.62 opacity & NoBlending pass-through
     const mat = createOffscreenCompositeMaterial(null, computeOrthographicBounds(-16, 260));
     expect(mat.uniforms.uUnifiedOpacity.value).toBe(HAND_OVERLAY_UNIFIED_OPACITY);
+    expect(HAND_OVERLAY_UNIFIED_OPACITY).toBe(0.62);
     expect(mat.blending).toBe(THREE.NoBlending);
-    expect(HAND_OVERLAY_COLORS).toEqual({ LH: "#5145bf", RH: "#007765" });
+    expect(HAND_OVERLAY_COLORS).toEqual({ LH: "#3b6ee8", RH: "#129c8a" });
     mat.dispose();
   });
 
@@ -504,11 +506,11 @@ describe("ThreeHandOverlay math, posing, and backend provider", () => {
     });
     expect(resolveHandOverlayVisibility(makeHandState(600), restingPosture, false)).toEqual({
       visible: true,
-      opacity: 0.55,
+      opacity: 0.65,
     });
     expect(resolveHandOverlayVisibility(makeHandState(600), activePosture, true)).toEqual({
       visible: true,
-      opacity: 0.35,
+      opacity: 0.5,
     });
     expect(resolveHandOverlayVisibility(null, activePosture, false)).toEqual({
       visible: false,
@@ -675,6 +677,176 @@ describe("ThreeHandOverlay math, posing, and backend provider", () => {
       });
     } finally {
       container.remove();
+      (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = prevAct;
+    }
+  });
+
+  it("preserves WebGL drawing buffer attributes on ThreeHandOverlay canvas creation", async () => {
+    const { scoreDoc, solveResult } = buildTestScore();
+    const zeroDepths = Array.from({ length: HAND_SIM_KEY_COUNT }, () => 0);
+    const frame: HandSimFrame = {
+      timeSec: 0.04,
+      hands: {
+        LH: makeHandState(keyXMm(48)),
+        RH: makeHandState(keyXMm(60)),
+      },
+      keyDepthsMm: zeroDepths,
+    };
+    const mockProvider: HandSimulationProvider = {
+      status: "ready",
+      getFrameAt: () => frame,
+    };
+
+    const capturedAttrs: Array<{ contextId: string; options: unknown }> = [];
+    const origGetContext = HTMLCanvasElement.prototype.getContext;
+    const origWebGL = (globalThis as Record<string, unknown>).WebGLRenderingContext;
+    (globalThis as Record<string, unknown>).WebGLRenderingContext = function WebGLRenderingContext() {};
+    HTMLCanvasElement.prototype.getContext = function (contextId: string, options?: unknown) {
+      capturedAttrs.push({ contextId, options });
+      return null;
+    } as typeof HTMLCanvasElement.prototype.getContext;
+
+    const prevAct = (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT;
+    (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    try {
+      await act(async () => {
+        root.render(
+          createElement(UnifiedPiano88, {
+            scoreDoc,
+            solveResult,
+            selectedSliceId: scoreDoc.onsetSlices[0].sliceId,
+            handSpanProfile: DEFAULT_HAND_SPAN_PROFILE,
+            simulationProvider: mockProvider,
+          })
+        );
+      });
+
+      const webglCall = capturedAttrs.find((c) => c.contextId === "webgl2" || c.contextId === "webgl");
+      expect(webglCall).toBeDefined();
+      expect((webglCall?.options as Record<string, unknown>)?.preserveDrawingBuffer).toBe(true);
+
+      await act(async () => {
+        root.unmount();
+      });
+    } finally {
+      container.remove();
+      HTMLCanvasElement.prototype.getContext = origGetContext;
+      (globalThis as Record<string, unknown>).WebGLRenderingContext = origWebGL;
+      (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = prevAct;
+    }
+  });
+
+  it("keeps useHandSimulationProvider playbackFrameChannel and status subscriptions alive under React StrictMode", async () => {
+    const { scoreDoc, solveResult } = buildTestScore();
+    let currentPlayFrame: PlaybackFrame | null = null;
+    const playListeners = new Set<() => void>();
+    const channel: PlaybackFrameChannel = {
+      getSnapshot: () => currentPlayFrame,
+      subscribe: (cb) => {
+        playListeners.add(cb);
+        return () => playListeners.delete(cb);
+      },
+    };
+
+    const simFocusCalls: number[] = [];
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/api/physics/health")) {
+        return new Response(JSON.stringify({ status: "ok", protocolVersion: 1, handModel: "M" }), {
+          status: 200,
+        });
+      }
+      if (url.endsWith("/api/physics/simulate-window")) {
+        const req = JSON.parse(String(init?.body)) as {
+          contactsHash: string;
+          focusSec?: number;
+        };
+        if (typeof req.focusSec === "number") simFocusCalls.push(req.focusSec);
+        const w0 = Math.floor(req.focusSec ?? 0);
+        const w1 = w0 + 1;
+        return new Response(
+          JSON.stringify({
+            protocolVersion: HAND_SIM_PROTOCOL_VERSION,
+            contactsHash: req.contactsHash,
+            handModel: "M",
+            sampleRateHz: 30,
+            windowStartSec: w0,
+            windowEndSec: w1,
+            frames: [
+              {
+                timeSec: w0,
+                hands: { LH: makeHandState(keyXMm(48)), RH: makeHandState(keyXMm(60)) },
+                keyDepthsMm: Array.from({ length: HAND_SIM_KEY_COUNT }, () => 0),
+              },
+              {
+                timeSec: w1,
+                hands: { LH: makeHandState(keyXMm(48)), RH: makeHandState(keyXMm(60)) },
+                keyDepthsMm: Array.from({ length: HAND_SIM_KEY_COUNT }, () => 0),
+              },
+            ],
+            complete: false,
+            readyWindowIndices: [w0],
+            totalWindows: 6,
+            windowSizeSec: 1,
+            scoreStartSec: 0,
+            scoreEndSec: 6,
+          } satisfies HandSimResponse),
+          { status: 200 }
+        );
+      }
+      return new Response("not found", { status: 404 });
+    }) as typeof fetch;
+
+    let latestProvider: HandSimulationProvider | null = null;
+    function Harness({ active }: { active: boolean }) {
+      const provider = useHandSimulationProvider(
+        undefined,
+        active ? scoreDoc : null,
+        active ? solveResult : null,
+        DEFAULT_HAND_SPAN_PROFILE,
+        0,
+        channel,
+        { forceBackend: true }
+      );
+      latestProvider = provider;
+      return createElement("div", { "data-status": provider.status });
+    }
+
+    const prevAct = (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT;
+    (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    try {
+      await act(async () => {
+        root.render(createElement(StrictMode, null, createElement(Harness, { active: false })));
+      });
+      // After StrictMode unmount+remount, playbackFrameChannel must remain subscribed!
+      expect(playListeners.size).toBe(1);
+
+      await act(async () => {
+        root.render(createElement(StrictMode, null, createElement(Harness, { active: true })));
+      });
+      await vi.waitFor(() => expect(latestProvider?.status).toBe("ready"));
+      expect(container.querySelector("div")?.getAttribute("data-status")).toBe("ready");
+
+      // Advancing playbackFrameChannel past loaded window 0 must trigger setFocusSec -> new simulate-window request!
+      currentPlayFrame = { scoreSec: 2.2, totalDurationSec: 6.0, state: "playing" };
+      for (const cb of playListeners) cb();
+      await vi.waitFor(() => expect(simFocusCalls.some((s) => s >= 2.0)).toBe(true));
+
+      await act(async () => {
+        root.unmount();
+      });
+    } finally {
+      container.remove();
+      globalThis.fetch = origFetch;
       (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = prevAct;
     }
   });

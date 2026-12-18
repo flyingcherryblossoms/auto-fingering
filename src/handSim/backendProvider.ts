@@ -34,6 +34,7 @@ export interface BackendHandSimulationProviderOptions {
   sampleRateHz?: number;
   maxCachedScores?: number;
   sessionId?: string;
+  retryUnavailableCooldownMs?: number;
 }
 
 function generateSessionId(): string {
@@ -55,6 +56,7 @@ export class BackendHandSimulationProvider implements HandSimulationProvider {
   private readonly sampleRateHz: number;
   private readonly maxCachedScores: number;
   private readonly sessionId: string;
+  private readonly retryUnavailableCooldownMs: number;
 
   private readonly timelines = new Map<string, ScoreWindowTimeline>();
   private readonly contactsByHash = new Map<string, KeyContactInput[]>();
@@ -65,6 +67,8 @@ export class BackendHandSimulationProvider implements HandSimulationProvider {
   private lastSyncedHash: string | null = null;
   private currentContacts: KeyContactInput[] = [];
   private currentHandSpanProfile: SpanPreset | undefined;
+  private lastPostureIndex: HandPostureIndex | null = null;
+  private lastUnavailableAtMs = 0;
   private activeTimeline: ScoreWindowTimeline | null = null;
   private focusSec: number | undefined;
   private focusEpoch = 0;
@@ -83,8 +87,9 @@ export class BackendHandSimulationProvider implements HandSimulationProvider {
     this.streamingClient = new StreamingHandSimClient(this.client, options.streamingOptions);
     this.streamingEnabled = options.streaming ?? !this.client.usesCustomFetch;
     this.sampleRateHz = options.sampleRateHz ?? 60;
-    this.maxCachedScores = options.maxCachedScores ?? 3;
+    this.maxCachedScores = options.maxCachedScores ?? 2;
     this.sessionId = options.sessionId ?? generateSessionId();
+    this.retryUnavailableCooldownMs = options.retryUnavailableCooldownMs ?? 4000;
   }
 
   get status(): HandSimulationStatus {
@@ -117,6 +122,9 @@ export class BackendHandSimulationProvider implements HandSimulationProvider {
     this.requestSeq += 1;
     this.focusEpoch += 1;
     this.cancelInflight();
+    this.currentHash = null;
+    this.activeTimeline = null;
+    this.currentStatus = "unavailable";
     this.listeners.clear();
   }
 
@@ -148,6 +156,16 @@ export class BackendHandSimulationProvider implements HandSimulationProvider {
   setFocusSec(scoreSec: number): void {
     if (!Number.isFinite(scoreSec)) return;
     this.focusSec = scoreSec;
+
+    if (
+      this.currentStatus === "unavailable" &&
+      this.lastPostureIndex &&
+      !this.inflightController &&
+      Date.now() - this.lastUnavailableAtMs >= this.retryUnavailableCooldownMs
+    ) {
+      void this.syncPostureIndex(this.lastPostureIndex, this.currentHandSpanProfile, scoreSec);
+      return;
+    }
 
     if (
       !this.streamingEnabled ||
@@ -209,6 +227,7 @@ export class BackendHandSimulationProvider implements HandSimulationProvider {
     };
 
     const request = createHandSimRequest(contacts, {
+      contactsHash: hash,
       sampleRateHz: this.sampleRateHz,
       handSpanProfile: this.currentHandSpanProfile,
       focusSec: requestSec,
@@ -246,10 +265,8 @@ export class BackendHandSimulationProvider implements HandSimulationProvider {
     handSpanProfile?: SpanPreset,
     focusSec?: number
   ): Promise<void> {
-    if (focusSec !== undefined && Number.isFinite(focusSec)) {
-      this.focusSec = focusSec;
-    }
     this.currentHandSpanProfile = handSpanProfile;
+    this.lastPostureIndex = postureIndex;
 
     if (!postureIndex) {
       this.requestSeq += 1;
@@ -258,6 +275,7 @@ export class BackendHandSimulationProvider implements HandSimulationProvider {
       this.currentHash = null;
       this.activeTimeline = null;
       this.currentContacts = [];
+      this.focusSec = undefined;
       if (this.currentStatus !== "unavailable") {
         this.currentStatus = "unavailable";
         this.notify();
@@ -267,6 +285,12 @@ export class BackendHandSimulationProvider implements HandSimulationProvider {
 
     const contacts = extractKeyContacts(postureIndex);
     const contactsHash = computeKeyContactsHash(contacts);
+    if (focusSec !== undefined && Number.isFinite(focusSec)) {
+      this.focusSec = focusSec;
+    } else if (this.currentHash !== contactsHash) {
+      // Never carry over a previous score's playhead/focusSec into a newly switched score.
+      this.focusSec = 0;
+    }
     const cached = this.timelines.get(contactsHash);
 
     if (cached && cached.complete) {
@@ -284,7 +308,8 @@ export class BackendHandSimulationProvider implements HandSimulationProvider {
 
     if (
       this.currentHash === contactsHash &&
-      (this.currentStatus === "loading" || (this.currentStatus === "ready" && cached))
+      ((this.currentStatus === "loading" && this.inflightController !== null) ||
+        (this.currentStatus === "ready" && cached))
     ) {
       if (this.focusSec !== undefined && cached && !cached.hasCoverageFor(this.focusSec)) {
         this.setFocusSec(this.focusSec);
@@ -314,6 +339,7 @@ export class BackendHandSimulationProvider implements HandSimulationProvider {
     if (!health) {
       this.activeTimeline = null;
       this.currentStatus = "unavailable";
+      this.lastUnavailableAtMs = Date.now();
       this.inflightController = null;
       this.notify();
       return;
@@ -321,6 +347,7 @@ export class BackendHandSimulationProvider implements HandSimulationProvider {
 
     if (!this.streamingEnabled) {
       const request = createHandSimRequest(contacts, {
+        contactsHash,
         sampleRateHz: this.sampleRateHz,
         handSpanProfile,
       });
@@ -331,6 +358,7 @@ export class BackendHandSimulationProvider implements HandSimulationProvider {
       if (!response || response.contactsHash !== contactsHash) {
         this.activeTimeline = null;
         this.currentStatus = "unavailable";
+        this.lastUnavailableAtMs = Date.now();
         this.notify();
         return;
       }
@@ -351,6 +379,7 @@ export class BackendHandSimulationProvider implements HandSimulationProvider {
     const initialFocusSec = this.focusSec ?? 0;
     const priorityRange = buildPriorityWindowRange(initialFocusSec, contacts);
     const request = createHandSimRequest(contacts, {
+      contactsHash,
       sampleRateHz: this.sampleRateHz,
       handSpanProfile,
       focusSec: this.focusSec ?? initialFocusSec,
@@ -373,8 +402,12 @@ export class BackendHandSimulationProvider implements HandSimulationProvider {
       },
       onUnavailable: () => {
         if (seq !== this.requestSeq || this.currentHash !== contactsHash) return;
+        if (timeline.readyCount === 0) {
+          this.timelines.delete(contactsHash);
+        }
         this.activeTimeline = null;
         this.currentStatus = "unavailable";
+        this.lastUnavailableAtMs = Date.now();
         this.notify();
       },
     });

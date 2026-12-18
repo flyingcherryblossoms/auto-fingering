@@ -158,19 +158,30 @@ describe("musicxml pipeline seam: parseMusicXml", () => {
     expect(reloaded.noteEvents[1].anchorFinger).toBe(2);
   });
 
-  it("rejects <score-timewise> and > 2 total staves (3-staff part, 3 parts, or implicit <staff>3</staff>) with descriptive errors", () => {
+  it("rejects <score-timewise>, > 2 parts, and > 3 total staves (4-staff part, two-piano 2+2 parts, or implicit <staff>4</staff>) with descriptive errors", () => {
     const { DOMParser } = createJsdomDom();
 
     const timewiseXml = `<?xml version="1.0" encoding="UTF-8"?>
 <score-timewise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><measure number="1"><part id="P1"/></measure></score-timewise>`;
     expect(() => parseMusicXml(timewiseXml, { DOMParser })).toThrow(/score-timewise|score-partwise/i);
 
-    const threeStavesAttrXml = `<?xml version="1.0" encoding="UTF-8"?>
+    const fourStavesAttrXml = `<?xml version="1.0" encoding="UTF-8"?>
 <score-partwise version="4.0">
   <part-list><score-part id="P1"><part-name>Organ</part-name></score-part></part-list>
-  <part id="P1"><measure number="1"><attributes><divisions>1</divisions><staves>3</staves></attributes></measure></part>
+  <part id="P1"><measure number="1"><attributes><divisions>1</divisions><staves>4</staves></attributes></measure></part>
 </score-partwise>`;
-    expect(() => parseMusicXml(threeStavesAttrXml, { DOMParser })).toThrow(/3.*staves|maximum 2 staves/i);
+    expect(() => parseMusicXml(fourStavesAttrXml, { DOMParser })).toThrow(/4.*staves|maximum 3 staves/i);
+
+    const twoPianoFourStavesXml = `<?xml version="1.0" encoding="UTF-8"?>
+<score-partwise version="4.0">
+  <part-list>
+    <score-part id="P1"><part-name>Piano I</part-name></score-part>
+    <score-part id="P2"><part-name>Piano II</part-name></score-part>
+  </part-list>
+  <part id="P1"><measure number="1"><attributes><divisions>1</divisions><staves>2</staves></attributes></measure></part>
+  <part id="P2"><measure number="1"><attributes><divisions>1</divisions><staves>2</staves></attributes></measure></part>
+</score-partwise>`;
+    expect(() => parseMusicXml(twoPianoFourStavesXml, { DOMParser })).toThrow(/4.*staves|maximum 3 staves/i);
 
     const threePartsXml = `<?xml version="1.0" encoding="UTF-8"?>
 <score-partwise version="4.0">
@@ -183,14 +194,14 @@ describe("musicxml pipeline seam: parseMusicXml", () => {
   <part id="P2"><measure number="1"/></part>
   <part id="P3"><measure number="1"/></part>
 </score-partwise>`;
-    expect(() => parseMusicXml(threePartsXml, { DOMParser })).toThrow(/3.*staves|maximum 2 staves/i);
+    expect(() => parseMusicXml(threePartsXml, { DOMParser })).toThrow(/3.*parts|maximum 3 staves/i);
 
-    const implicitThirdStaffXml = `<?xml version="1.0" encoding="UTF-8"?>
+    const implicitFourthStaffXml = `<?xml version="1.0" encoding="UTF-8"?>
 <score-partwise version="4.0">
   <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
-  <part id="P1"><measure number="1"><attributes><divisions>1</divisions></attributes><note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><staff>3</staff></note></measure></part>
+  <part id="P1"><measure number="1"><attributes><divisions>1</divisions></attributes><note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><staff>4</staff></note></measure></part>
 </score-partwise>`;
-    expect(() => parseMusicXml(implicitThirdStaffXml, { DOMParser })).toThrow(/3.*staves|maximum 2 staves/i);
+    expect(() => parseMusicXml(implicitFourthStaffXml, { DOMParser })).toThrow(/4.*staves|maximum 3 staves/i);
   });
 
   it("normalizes <divisions> changes, <forward>, dual-part <sound tempo>, linear repeat order, and <repeat>/<ending>/rest phrase boundaries", () => {
@@ -725,5 +736,114 @@ describe("musicxml pipeline seam: parseMusicXml", () => {
     expect(hasMaterializedXmlDom(doc)).toBe(true);
     releaseScoreXmlDom(doc);
     expect(hasMaterializedXmlDom(doc)).toBe(false);
+  });
+
+  it("supports 2-part 3-staff piano scores (1+2 staves like La Campanella) and preserves fingerings on round-trip", () => {
+    const { DOMParser, XMLSerializer } = createJsdomDom();
+    const twoPartThreeStaffXml = `<?xml version="1.0" encoding="UTF-8"?>
+<score-partwise version="4.0">
+  <part-list>
+    <score-part id="P1"><part-name>钢琴</part-name></score-part>
+    <score-part id="P2"><part-name>钢琴</part-name></score-part>
+  </part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes><divisions>2</divisions><clef><sign>G</sign><line>2</line></clef></attributes>
+      <note><pitch><step>D</step><alter>1</alter><octave>6</octave></pitch><duration>2</duration><voice>1</voice></note>
+      <note><chord/><pitch><step>D</step><alter>1</alter><octave>7</octave></pitch><duration>2</duration><voice>1</voice></note>
+    </measure>
+  </part>
+  <part id="P2">
+    <measure number="1">
+      <attributes>
+        <divisions>2</divisions>
+        <staves>2</staves>
+        <clef number="1"><sign>G</sign><line>2</line></clef>
+        <clef number="2"><sign>G</sign><line>2</line></clef>
+      </attributes>
+      <note><pitch><step>D</step><alter>1</alter><octave>5</octave></pitch><duration>2</duration><voice>1</voice><staff>1</staff></note>
+      <backup><duration>2</duration></backup>
+      <note><pitch><step>D</step><alter>1</alter><octave>4</octave></pitch><duration>2</duration><voice>5</voice><staff>2</staff></note>
+    </measure>
+  </part>
+</score-partwise>`;
+
+    const doc = parseMusicXml(twoPartThreeStaffXml, { DOMParser });
+    expect(doc.isSingleStaff).toBe(false);
+    expect(doc.noteEvents).toHaveLength(4);
+
+    const rhNotes = doc.noteEvents.filter((n) => n.hand === "RH");
+    const lhNotes = doc.noteEvents.filter((n) => n.hand === "LH");
+    expect(rhNotes.map((n) => n.midi)).toEqual([87, 99]); // D#6, D#7
+    expect(lhNotes.map((n) => n.midi)).toEqual([63, 75]); // D#4 (staff 2), D#5 (staff 1)
+    expect(lhNotes.map((n) => n.staff)).toEqual([2, 1]);
+
+    // Both staves of P2 at onset 0 merge into one LH simultaneous slice
+    const lhSlices = doc.onsetSlices.filter((s) => s.hand === "LH");
+    expect(lhSlices).toHaveLength(1);
+    expect(lhSlices[0].notes.map((n) => n.midi)).toEqual([63, 75]);
+
+    const fingerMap: Record<string, 1 | 2 | 3 | 4 | 5> = {
+      [rhNotes[0].noteUid]: 1,
+      [rhNotes[1].noteUid]: 5,
+      [lhNotes[0].noteUid]: 5,
+      [lhNotes[1].noteUid]: 1,
+    };
+    const exported = writeFingeringsToXml(doc, fingerMap, undefined, { DOMParser, XMLSerializer });
+    const reloaded = parseMusicXml(exported, { DOMParser });
+    expect(reloaded.noteEvents.map((n) => n.anchorFinger)).toEqual([5, 1, 1, 5]);
+  });
+
+  it("supports single-part 3-staff piano grand staff with clef-aware middle staff and cross-staff voice dominance", () => {
+    const { DOMParser } = createJsdomDom();
+    const singlePartThreeStaffXml = `<?xml version="1.0" encoding="UTF-8"?>
+<score-partwise version="4.0">
+  <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes>
+        <divisions>1</divisions>
+        <staves>3</staves>
+        <clef number="1"><sign>G</sign><line>2</line></clef>
+        <clef number="2"><sign>F</sign><line>4</line></clef>
+        <clef number="3"><sign>F</sign><line>4</line></clef>
+      </attributes>
+      <!-- Staff 1 (RH) -->
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>2</duration><voice>1</voice><staff>1</staff></note>
+      <backup><duration>2</duration></backup>
+      <!-- Staff 2 with F clef (LH) -->
+      <note><pitch><step>C</step><octave>4</octave></pitch><duration>2</duration><voice>2</voice><staff>2</staff></note>
+      <backup><duration>2</duration></backup>
+      <!-- Staff 3 (LH) -->
+      <note><pitch><step>C</step><octave>2</octave></pitch><duration>2</duration><voice>3</voice><staff>3</staff></note>
+    </measure>
+    <measure number="2">
+      <attributes>
+        <clef number="2"><sign>G</sign><line>2</line></clef>
+      </attributes>
+      <!-- Staff 2 switches to G clef (RH), voice 4 stays independent -->
+      <note><pitch><step>E</step><octave>4</octave></pitch><duration>2</duration><voice>4</voice><staff>2</staff></note>
+      <backup><duration>2</duration></backup>
+      <!-- Voice 5 spends 3 beats on staff 1 (RH) and 1 beat on staff 3 -> >=70% RH -->
+      <note><pitch><step>G</step><octave>5</octave></pitch><duration>3</duration><voice>5</voice><staff>1</staff></note>
+      <note><pitch><step>G</step><octave>3</octave></pitch><duration>1</duration><voice>5</voice><staff>3</staff></note>
+    </measure>
+  </part>
+</score-partwise>`;
+
+    const doc = parseMusicXml(singlePartThreeStaffXml, { DOMParser });
+    expect(doc.isSingleStaff).toBe(false);
+
+    const m0 = doc.noteEvents.filter((n) => n.measureIndex === 0);
+    expect(m0.find((n) => n.voice === "1")?.hand).toBe("RH");
+    expect(m0.find((n) => n.voice === "2")?.hand).toBe("LH"); // F clef on staff 2
+    expect(m0.find((n) => n.voice === "3")?.hand).toBe("LH");
+
+    const m1 = doc.noteEvents.filter((n) => n.measureIndex === 1);
+    expect(m1.find((n) => n.voice === "4")?.hand).toBe("RH"); // G clef on staff 2
+    // Cross-staff >= 70% dominance keeps voice 5's staff-3 note in RH
+    const v5Notes = m1.filter((n) => n.voice === "5");
+    expect(v5Notes).toHaveLength(2);
+    expect(v5Notes.every((n) => n.hand === "RH")).toBe(true);
   });
 });

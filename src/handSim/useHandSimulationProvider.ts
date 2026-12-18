@@ -21,9 +21,11 @@ export function useHandSimulationProvider(
   solveResult: SolveResult | null,
   handSpanProfile: HandSpanProfile,
   focusSec?: number,
-  playbackFrameChannel?: PlaybackFrameChannel | null
+  playbackFrameChannel?: PlaybackFrameChannel | null,
+  options?: { forceBackend?: boolean }
 ): HandSimulationProvider {
   const isTestMode =
+    !options?.forceBackend &&
     typeof import.meta !== "undefined" &&
     (import.meta as { env?: { MODE?: string } }).env?.MODE === "test";
   const shouldUseBackend = overrideProvider === undefined && !isTestMode;
@@ -54,8 +56,9 @@ export function useHandSimulationProvider(
 
   useEffect(() => {
     return () => {
+      // Abort in-flight requests and clear listeners without nulling backendRef so
+      // React StrictMode's synthetic remount re-attaches subscriptions cleanly.
       backendRef.current?.dispose();
-      backendRef.current = null;
     };
   }, []);
 

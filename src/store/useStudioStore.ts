@@ -7,6 +7,7 @@ import {
   type Hand,
   type HandSpanProfile,
   type NoteEvent,
+  type OnsetSlice,
   type PriorMode,
   type ScoreDocument,
   type SolveResult,
@@ -264,18 +265,45 @@ function resolveSnapshotScoreDoc(
   return fallbackScoreDoc;
 }
 
+interface ScoreDocLookupCache {
+  noteByUid: Map<string, NoteEvent>;
+  sliceById: Map<string, OnsetSlice>;
+  sliceIdByNoteUid: Map<string, string>;
+}
+
+const scoreDocLookupCache = new WeakMap<ScoreDocument, ScoreDocLookupCache>();
+
+function getScoreDocLookup(scoreDoc: ScoreDocument): ScoreDocLookupCache {
+  let cached = scoreDocLookupCache.get(scoreDoc);
+  if (cached) return cached;
+  const noteByUid = new Map<string, NoteEvent>();
+  for (const n of scoreDoc.noteEvents) {
+    noteByUid.set(n.noteUid, n);
+  }
+  const sliceById = new Map<string, OnsetSlice>();
+  const sliceIdByNoteUid = new Map<string, string>();
+  for (const s of scoreDoc.onsetSlices) {
+    sliceById.set(s.sliceId, s);
+    for (const n of s.notes) {
+      if (!sliceIdByNoteUid.has(n.noteUid)) {
+        sliceIdByNoteUid.set(n.noteUid, s.sliceId);
+      }
+    }
+  }
+  cached = { noteByUid, sliceById, sliceIdByNoteUid };
+  scoreDocLookupCache.set(scoreDoc, cached);
+  return cached;
+}
+
 function findSliceIdForNote(scoreDoc: ScoreDocument, note: NoteEvent): string | null {
+  const lookup = getScoreDocLookup(scoreDoc);
   if (!note.isTieStop) {
-    const direct = scoreDoc.onsetSlices.find((s) =>
-      s.notes.some((n) => n.noteUid === note.noteUid)
-    );
-    if (direct) return direct.sliceId;
+    const direct = lookup.sliceIdByNoteUid.get(note.noteUid);
+    if (direct) return direct;
   }
   if (note.tieChainRootUid) {
-    const rootSlice = scoreDoc.onsetSlices.find((s) =>
-      s.notes.some((n) => n.noteUid === note.tieChainRootUid)
-    );
-    if (rootSlice) return rootSlice.sliceId;
+    const rootSlice = lookup.sliceIdByNoteUid.get(note.tieChainRootUid);
+    if (rootSlice) return rootSlice;
   }
   const measureSlice = scoreDoc.onsetSlices.find(
     (s) => s.measureIndex === note.measureIndex && s.hand === note.hand
@@ -418,7 +446,7 @@ const createStudioStateCreator: StateCreator<StudioState> = (set, get) => ({
   selectNote: (noteUid) => {
     const { scoreDoc } = get();
     if (!scoreDoc) return;
-    const note = scoreDoc.noteEvents.find((n) => n.noteUid === noteUid);
+    const note = getScoreDocLookup(scoreDoc).noteByUid.get(noteUid);
     if (!note) return;
     const sliceId = findSliceIdForNote(scoreDoc, note);
     set({
@@ -434,7 +462,7 @@ const createStudioStateCreator: StateCreator<StudioState> = (set, get) => ({
       set({ selectedSliceId: sliceId });
       return;
     }
-    const slice = scoreDoc.onsetSlices.find((s) => s.sliceId === sliceId);
+    const slice = getScoreDocLookup(scoreDoc).sliceById.get(sliceId);
     if (!slice) return;
     set({
       selectedSliceId: slice.sliceId,
@@ -446,7 +474,7 @@ const createStudioStateCreator: StateCreator<StudioState> = (set, get) => ({
   selectMeasure: (measureIndex, fallbackSliceId = null) => {
     const { scoreDoc } = get();
     const targetSlice =
-      scoreDoc?.onsetSlices.find((s) => s.sliceId === fallbackSliceId) ??
+      (fallbackSliceId && scoreDoc ? getScoreDocLookup(scoreDoc).sliceById.get(fallbackSliceId) : undefined) ??
       scoreDoc?.onsetSlices.find((s) => s.measureIndex === measureIndex) ??
       null;
     set({
@@ -458,7 +486,7 @@ const createStudioStateCreator: StateCreator<StudioState> = (set, get) => ({
 
   selectWarning: (cue) => {
     const { scoreDoc } = get();
-    const slice = scoreDoc?.onsetSlices.find((s) => s.sliceId === cue.sliceId) ?? null;
+    const slice = scoreDoc ? (getScoreDocLookup(scoreDoc).sliceById.get(cue.sliceId) ?? null) : null;
     set({
       selectedSliceId: cue.sliceId,
       selectedMeasureIndex: cue.measureIndex,

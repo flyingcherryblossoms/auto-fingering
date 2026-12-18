@@ -10,7 +10,7 @@ import { isHandStateInvalid } from "../handSim/provider";
 import { midiToPitchLabel } from "../solver/keyboard";
 import { midiToWhiteUnitX, type DualHandPostureFrame, type HandPosture } from "./handPostureModel";
 
-const colors = { LH: "#5145bf", RH: "#007765" };
+const colors = { LH: "#3662d9", RH: "#0d8576" };
 
 export function HandOverlay({
   posture,
@@ -25,7 +25,7 @@ export function HandOverlay({
 }) {
   if (!simHand) return null;
   const { hand } = posture;
-  const overlayOpacity = !visible ? 0 : dimmed ? 0.28 : posture.isResting ? 0.48 : 1;
+  const overlayOpacity = !visible ? 0 : dimmed ? 0.5 : posture.isResting ? 0.65 : 1;
 
   return (
     <g
@@ -136,7 +136,7 @@ export function FingerLabels({ badges, dim }: { badges: Badge[]; dim: Record<Han
             key={hand + finger + "-" + midi}
             data-contact={midi}
             data-target-only={targetOnly || undefined}
-            opacity={dim[hand] ? 0.45 : 1}
+            opacity={dim[hand] ? 0.65 : 1}
             transform={`translate(${x} ${y})`}
             aria-label={label}
           >

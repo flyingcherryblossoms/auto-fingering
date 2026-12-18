@@ -118,6 +118,7 @@ export function useWorkspaceScoreLifecycle({
         assertCurrent();
       }
     }
+    stopPlayback();
     store.setHandSpanProfile(profile);
     store.setIgnoreExistingFingerings(ignore);
     restorePreferences(score, saved, identity?.profile, events);

@@ -370,6 +370,7 @@ export function computeInvalidatedPhraseIds(
 export function createHandSimRequest(
   contacts: readonly KeyContactInput[],
   options: {
+    contactsHash?: string;
     windowStartSec?: number;
     windowEndSec?: number;
     sampleRateHz?: number;
@@ -384,7 +385,7 @@ export function createHandSimRequest(
   const copy = contacts.map((c) => ({ ...c }));
   const request: HandSimRequest = {
     protocolVersion: HAND_SIM_PROTOCOL_VERSION,
-    contactsHash: computeKeyContactsHash(copy),
+    contactsHash: options.contactsHash ?? computeKeyContactsHash(copy),
     contacts: copy,
   };
   if (options.windowStartSec !== undefined) request.windowStartSec = options.windowStartSec;

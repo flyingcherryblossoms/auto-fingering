@@ -543,9 +543,15 @@ export function parseMusicXml(xmlText: string, deps?: ParseMusicXmlOptions): Sco
     totalStaves += partStaves;
   }
 
-  if (totalStaves > 2) {
+  if (parts.length > 2) {
     throw new Error(
-      `Unsupported score with ${totalStaves} staves. Only 1- or 2-staff piano <score-partwise> documents (maximum 2 staves) are supported.`
+      `Unsupported score with ${parts.length} parts (${totalStaves} staves). Only 1- or 2-part piano <score-partwise> documents (maximum 3 staves) are supported.`
+    );
+  }
+
+  if (totalStaves > 3) {
+    throw new Error(
+      `Unsupported score with ${totalStaves} staves. Only 1- to 3-staff piano <score-partwise> documents (maximum 3 staves) are supported.`
     );
   }
 
@@ -627,6 +633,7 @@ export function parseMusicXml(xmlText: string, deps?: ParseMusicXmlOptions): Sco
     }
     const sawWholeRestByStaff = new Map<number, boolean>();
     const consecutiveRestTicksByStaff = new Map<number, number>();
+    const currentClefSignByStaff = new Map<number, string>();
 
     measures.forEach((measure, measureIndex) => {
       const meta = (measureStructuralMeta[measureIndex] ??= { measureIndex });
@@ -680,6 +687,13 @@ export function parseMusicXml(xmlText: string, deps?: ParseMusicXmlOptions): Sco
                   beatType: parsedBeatType,
                 });
               }
+            }
+          }
+          for (const clefEl of directChildrenByTag(child, "clef")) {
+            const clefStaffNum = Number.parseInt(clefEl.getAttribute("number") ?? "1", 10);
+            const clefSign = textOfChild(clefEl, "sign")?.trim().toUpperCase();
+            if (Number.isFinite(clefStaffNum) && clefStaffNum > 0 && clefSign) {
+              currentClefSignByStaff.set(clefStaffNum, clefSign);
             }
           }
         } else if (tag === "barline") {
@@ -828,12 +842,30 @@ export function parseMusicXml(xmlText: string, deps?: ParseMusicXmlOptions): Sco
             continue;
           }
 
-          const hand: Hand =
-            partCount === 1 && !isSingleStaff
-              ? staff === 2
-                ? "LH"
-                : "RH"
-              : handForPart;
+          const pitch = readPitch(pitchEl);
+          let hand: Hand;
+          if (partCount === 1 && !isSingleStaff) {
+            if (totalStaves === 3) {
+              if (staff <= 1) {
+                hand = "RH";
+              } else if (staff >= 3) {
+                hand = "LH";
+              } else {
+                const middleClef = currentClefSignByStaff.get(2);
+                if (middleClef === "F") {
+                  hand = "LH";
+                } else if (middleClef === "G") {
+                  hand = "RH";
+                } else {
+                  hand = pitch.midi < 60 ? "LH" : "RH";
+                }
+              }
+            } else {
+              hand = staff === 2 ? "LH" : "RH";
+            }
+          } else {
+            hand = handForPart;
+          }
 
           const { isTieStop, isTieStart } = extractTieState(child);
 
@@ -859,7 +891,7 @@ export function parseMusicXml(xmlText: string, deps?: ParseMusicXmlOptions): Sco
             durationTick: scaledDur,
             onsetSec: 0,
             durationSec: 0,
-            ...readPitch(pitchEl),
+            ...pitch,
             hand,
             writtenHand: isSingleStaff ? defaultSingleStaffHand : hand,
             voice,
@@ -919,37 +951,37 @@ export function parseMusicXml(xmlText: string, deps?: ParseMusicXmlOptions): Sco
     delete measureStructuralMeta[measureIndex].isFullMeasureRest;
   }
 
-  // Cross-staff >= 70% primary staff rule per (partId, voice) on single-part 2-staff scores
+  // Cross-staff >= 70% primary hand rule per (partId, voice) on single-part multi-staff scores
   if (partCount === 1 && !isSingleStaff) {
     const voiceStats = new Map<
       string,
-      { dur1: number; dur2: number; count1: number; count2: number }
+      { durRh: number; durLh: number; countRh: number; countLh: number }
     >();
     for (const item of rawNotes) {
       const key = `${item.partId}:${item.event.voice}`;
       let st = voiceStats.get(key);
       if (!st) {
-        st = { dur1: 0, dur2: 0, count1: 0, count2: 0 };
+        st = { durRh: 0, durLh: 0, countRh: 0, countLh: 0 };
         voiceStats.set(key, st);
       }
-      if (item.event.staff === 2) {
-        st.dur2 += item.event.durationTick;
-        st.count2 += 1;
+      if (item.event.hand === "LH") {
+        st.durLh += item.event.durationTick;
+        st.countLh += 1;
       } else {
-        st.dur1 += item.event.durationTick;
-        st.count1 += 1;
+        st.durRh += item.event.durationTick;
+        st.countRh += 1;
       }
     }
 
     const dominantHandByVoice = new Map<string, Hand>();
     for (const [key, st] of voiceStats.entries()) {
-      const totalDur = st.dur1 + st.dur2;
-      const totalCount = st.count1 + st.count2;
-      const share1 = totalDur > 0 ? st.dur1 / totalDur : st.count1 / Math.max(1, totalCount);
-      const share2 = totalDur > 0 ? st.dur2 / totalDur : st.count2 / Math.max(1, totalCount);
-      if (share1 >= 0.7) {
+      const totalDur = st.durRh + st.durLh;
+      const totalCount = st.countRh + st.countLh;
+      const shareRh = totalDur > 0 ? st.durRh / totalDur : st.countRh / Math.max(1, totalCount);
+      const shareLh = totalDur > 0 ? st.durLh / totalDur : st.countLh / Math.max(1, totalCount);
+      if (shareRh >= 0.7) {
         dominantHandByVoice.set(key, "RH");
-      } else if (share2 >= 0.7) {
+      } else if (shareLh >= 0.7) {
         dominantHandByVoice.set(key, "LH");
       }
     }

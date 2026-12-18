@@ -71,7 +71,7 @@ export class HandSimClient {
     this.fetchFn =
       options.fetchFn ??
       ((input: RequestInfo | URL, init?: RequestInit) => globalThis.fetch(input, init));
-    this.healthTimeoutMs = options.healthTimeoutMs ?? 3000;
+    this.healthTimeoutMs = options.healthTimeoutMs ?? 5000;
     this.simulateTimeoutMs = options.simulateTimeoutMs ?? 30000;
   }
 

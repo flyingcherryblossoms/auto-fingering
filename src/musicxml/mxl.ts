@@ -1,5 +1,13 @@
-import JSZip from "jszip";
+import type JSZip from "jszip";
 import type { XmlDomDeps } from "./parser";
+
+let jszipPromise: Promise<typeof JSZip> | null = null;
+function loadJSZip(): Promise<typeof JSZip> {
+  if (!jszipPromise) {
+    jszipPromise = import("jszip").then((m) => m.default);
+  }
+  return jszipPromise;
+}
 
 export const MXL_MIMETYPE = "application/vnd.recordare.musicxml";
 
@@ -24,7 +32,8 @@ export async function readMxlContainer(
 
   let zip: JSZip;
   try {
-    zip = await JSZip.loadAsync(buffer);
+    const JSZipCtor = await loadJSZip();
+    zip = await JSZipCtor.loadAsync(buffer);
   } catch (err) {
     throw new Error(
       `Invalid .mxl archive: ${err instanceof Error ? err.message : String(err)}`
@@ -82,7 +91,8 @@ export async function exportMxlContainer(
   xmlText: string,
   existingArchive?: Pick<MxlContainer, "zip" | "primaryPath">
 ): Promise<Uint8Array> {
-  const outZip = new JSZip();
+  const JSZipCtor = await loadJSZip();
+  const outZip = new JSZipCtor();
 
   // First entry must be uncompressed ASCII mimetype per MusicXML 4.0 .mxl spec
   outZip.file("mimetype", MXL_MIMETYPE, { compression: "STORE" });
