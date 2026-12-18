@@ -1,0 +1,5 @@
+# Lightweight inference runtime for Apple Silicon (Mac mini) & CPU-only hosts (~28 MB, zero PyTorch).
+# Includes CPUExecutionProvider and (on macOS arm64) CoreMLExecutionProvider (Apple GPU + ANE).
+# GitHub Release ONNX weights are downloaded via Python stdlib (no huggingface_hub needed).
+onnxruntime>=1.19.0
+numpy>=1.26.0

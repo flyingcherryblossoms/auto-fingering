@@ -827,6 +827,30 @@ class DualHandMotionPlanner:
                         if oseg.end_sec > t0 - 0.03 and oseg.start_sec < t1 + 0.03:
                             under_set.add(j)
 
+        # 3b. Resolve role flips: if an over-hand segment was demoted into `under_*` because the
+        # opposite hand needs to fly over during an adjacent crossing, promote its strictly
+        # overlapping opposite-hand partners to `over_*` so the colliding pair never shares z=0.045.
+        demoted_rh = over_rh & under_rh
+        if demoted_rh:
+            for idx_r in demoted_rh:
+                sr = rh_segs[idx_r]
+                for idx_l, sl in enumerate(lh_segs):
+                    if sl.end_sec <= sr.start_sec + 1e-6 or sr.end_sec <= sl.start_sec + 1e-6:
+                        continue
+                    if idx_l in under_lh:
+                        under_lh.discard(idx_l)
+                        over_lh.add(idx_l)
+        demoted_lh = over_lh & under_lh
+        if demoted_lh:
+            for idx_l in demoted_lh:
+                sl = lh_segs[idx_l]
+                for idx_r, sr in enumerate(rh_segs):
+                    if sl.end_sec <= sr.start_sec + 1e-6 or sr.end_sec <= sl.start_sec + 1e-6:
+                        continue
+                    if idx_r in under_rh and idx_r not in over_rh:
+                        under_rh.discard(idx_r)
+                        over_rh.add(idx_r)
+
         # 4. Detect cross-hand same-key or near-key handoffs (excluding already Z-layered over-hand segments).
         over_by_hand: dict[Hand, set[int]] = {"LH": over_lh, "RH": over_rh}
         for hand, other in (("LH", "RH"), ("RH", "LH")):

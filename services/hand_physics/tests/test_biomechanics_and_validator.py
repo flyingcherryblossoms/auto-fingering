@@ -345,3 +345,32 @@ def test_validator_honesty_light_touch_missing_transient_extra_and_overlap() -> 
     assert overlap_frame.hands.RH.maxOverlapMm > HAND_SIM_MAX_OVERLAP_MM
     assert overlap_frame.hands.RH.hidden is True
     assert "collision-overlap" in overlap_frame.hands.RH.reasons
+
+
+def test_cross_hand_role_flip_avoids_same_plane_collision() -> None:
+    """When LH holds G4 before crossing over RH to Bb5, LH must layer above overlapping RH Bb4."""
+    contacts = [
+        KeyContactInput(hand="LH", finger=5, midi=67, startSec=0.000, endSec=0.283, phraseId=0),
+        KeyContactInput(hand="RH", finger=4, midi=74, startSec=0.000, endSec=0.142, phraseId=0),
+        KeyContactInput(hand="RH", finger=2, midi=70, startSec=0.142, endSec=0.283, phraseId=0),
+        KeyContactInput(hand="RH", finger=1, midi=67, startSec=0.283, endSec=0.425, phraseId=0),
+        KeyContactInput(hand="RH", finger=5, midi=79, startSec=0.425, endSec=0.566, phraseId=0),
+        KeyContactInput(hand="LH", finger=1, midi=82, startSec=0.566, endSec=1.132, phraseId=0),
+        KeyContactInput(hand="RH", finger=3, midi=74, startSec=0.566, endSec=0.708, phraseId=0),
+    ]
+    sim = MuJoCoHandSimulator()
+    req = HandSimRequest(
+        protocolVersion=HAND_SIM_PROTOCOL_VERSION,
+        contactsHash="cross-role-flip-regression",
+        contacts=contacts,
+        sampleRateHz=60.0,
+    )
+    res = sim.simulate(req)
+    for c in contacts:
+        mid = (c.startSec + min(c.endSec, c.startSec + 0.14)) / 2.0
+        fr = min(res.frames, key=lambda f: abs(f.timeSec - mid))
+        hs = fr.hands.LH if c.hand == "LH" else fr.hands.RH
+        assert fr.keyDepthsMm[c.midi - HAND_SIM_MIN_MIDI] >= 7.0, (
+            f"{c.hand} f{c.finger} midi={c.midi} at t={mid:.3f}s missed key: depth={fr.keyDepthsMm[c.midi - HAND_SIM_MIN_MIDI]:.1f}mm reasons={hs.reasons}"
+        )
+        assert not hs.hidden, f"{c.hand} hidden at t={mid:.3f}s: reasons={hs.reasons}"

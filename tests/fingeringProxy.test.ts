@@ -285,6 +285,56 @@ describe("on-demand fingering middleware & persistent disk cache", () => {
     });
   });
 
+  it("supports ONNX-only model directories without .pt checkpoints", async () => {
+    const dir = makeTempDir("af-onnx-only-");
+    fs.writeFileSync(path.join(dir, "m1.onnx"), Buffer.from("fake-onnx-backbone"));
+    fs.writeFileSync(path.join(dir, "m1.pair.onnx"), Buffer.from("fake-onnx-pair"));
+    fs.writeFileSync(
+      path.join(dir, "manifest.json"),
+      JSON.stringify({
+        format: "onnx-v1",
+        precision: "fp32",
+        version: "v2.9",
+        use_tta: true,
+        use_marginals: true,
+        motif_pool: 0.0,
+        models: [
+          {
+            file: "m1.onnx",
+            pair_file: "m1.pair.onnx",
+            arch: "bilstm",
+            in_dim: 240,
+            repr_dim: 448,
+            crf_order: 2,
+            use_tta_default: false,
+            inputs: ["x"],
+            weight: 1.0,
+            temperature: 1.35,
+          },
+        ],
+      }),
+      "utf-8"
+    );
+
+    const fp = computeModelFingerprint(dir);
+    expect(fp.ok).toBe(true);
+    expect(fp.hasOnnx).toBe(true);
+    expect(fp.hasTorch).toBe(false);
+    expect(fp.precision).toBe("fp32");
+    expect(fp.modelsCount).toBe(1);
+
+    const cacheDir = makeTempDir("af-onnx-cache-");
+    const runOneShot = vi.fn(async () => makeFakeInferenceOutput("onnx-only"));
+    await withServer({ modelDir: dir, cacheDir, runOneShot }, async (baseUrl) => {
+      const healthRes = await fetch(`${baseUrl}/api/fingering/health`);
+      expect(healthRes.status).toBe(200);
+      const health = (await healthRes.json()) as Record<string, unknown>;
+      expect(health.ok).toBe(true);
+      expect(health.backend).toBe("onnx");
+      expect(health.precision).toBe("fp32");
+    });
+  });
+
   it("executes real one-shot Python inference subprocess and persists to disk cache when local weights exist", async () => {
     const realModelDir = path.resolve(process.cwd(), "models", "local-service");
     const info = computeModelFingerprint(realModelDir);
@@ -307,10 +357,14 @@ describe("on-demand fingering middleware & persistent disk cache", () => {
       const body1 = (await res1.json()) as {
         cached: boolean;
         mode: string;
+        backend?: string;
         hands: { RH: { unary: number[][] } };
       };
       expect(body1.cached).toBe(false);
       expect(body1.mode).toBe("on-demand");
+      if (info.hasOnnx) {
+        expect(body1.backend).toBe("onnx");
+      }
       expect(body1.hands.RH.unary).toHaveLength(2);
       expect(body1.hands.RH.unary[0]).toHaveLength(5);
 

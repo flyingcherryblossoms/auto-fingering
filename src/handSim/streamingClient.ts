@@ -183,7 +183,16 @@ export class ScoreWindowTimeline {
         );
       }
 
-      const neededIndices = response.readyWindowIndices.filter((idx) => !this.windows.has(idx));
+      const respHasSpan = response.windowEndSec - response.windowStartSec > 1e-6;
+      const neededIndices = response.readyWindowIndices.filter((idx) => {
+        if (this.windows.has(idx)) return false;
+        if (!respHasSpan) return true;
+        const [w0, w1] = this.windowBounds(idx);
+        // Only populate windows whose interior actually overlaps this response's frame range;
+        // prevents a single shared boundary frame (e.g. t=3.000 from [0,3]) from creating a
+        // 1-frame ghost window for [3,4] that permanently freezes playback across that second.
+        return w1 > response.windowStartSec + 1e-6 && w0 < response.windowEndSec - 1e-6;
+      });
       if (neededIndices.length > 0 && sortedFrames.length > 0) {
         const neededSet = new Set(neededIndices);
         const buckets = new Map<number, HandSimFrame[]>();
@@ -211,6 +220,11 @@ export class ScoreWindowTimeline {
           const sliceFrames = buckets.get(idx);
           if (!sliceFrames || sliceFrames.length === 0) continue;
           const [w0, w1] = this.windowBounds(idx);
+          const expectedSpan = w1 - w0;
+          const actualSpan = sliceFrames[sliceFrames.length - 1].timeSec - sliceFrames[0].timeSec;
+          if (expectedSpan > 0.05 && (sliceFrames.length < 2 || actualSpan < 1e-4)) {
+            continue;
+          }
           this.windows.set(idx, {
             index: idx,
             windowStartSec: w0,
@@ -527,7 +541,13 @@ export class StreamingHandSimClient {
           finish(true);
           return;
         }
-        ws.send(JSON.stringify({ type: "stream", request }));
+        ws.send(
+          JSON.stringify({
+            type: "stream",
+            request,
+            excludeIndices: timeline.getReadyIndices(),
+          })
+        );
       });
 
       ws.addEventListener("message", (event) => {
@@ -549,7 +569,10 @@ export class StreamingHandSimClient {
           if (added > 0 || parsed.complete) {
             handlers.onUpdate(timeline, parsed);
           }
-          if (timeline.complete || (parsed.complete && added === 0)) {
+          if (timeline.complete) {
+            finish(true);
+          } else if (parsed.complete && added === 0 && parsed.frames.length === 0) {
+            // Server finished streaming with no further frames to send.
             finish(true);
           }
         } catch {

@@ -6,6 +6,33 @@ import numpy as np
 import torch
 from torch.nn import functional as F
 
+try:
+    from .crf_np import (
+        _logsumexp_np,
+        crf_25_marginals_np,
+        crf_25_transition_matrices_np,
+        crf_25_viterbi_np,
+        crf_125_marginals_np,
+        crf_125_transition_matrices_np,
+        crf_125_viterbi_np,
+        crf_marginals_np,
+        crf_viterbi_np,
+        lift_25_to_125_np,
+    )
+except ImportError:
+    from crf_np import (  # type: ignore[no-redef]
+        _logsumexp_np,
+        crf_25_marginals_np,
+        crf_25_transition_matrices_np,
+        crf_25_viterbi_np,
+        crf_125_marginals_np,
+        crf_125_transition_matrices_np,
+        crf_125_viterbi_np,
+        crf_marginals_np,
+        crf_viterbi_np,
+        lift_25_to_125_np,
+    )
+
 
 def partial_crf_25_loss(
     logits: torch.Tensor,
@@ -63,102 +90,6 @@ def partial_crf_25_loss(
     return per_ex_loss[per_ex_cnt > 0].sum() / denom
 
 
-def crf_25_marginals_np(
-    logits: np.ndarray,
-    anchors: np.ndarray | None = None,
-    obs_noise: float = 1e-4,
-) -> np.ndarray:
-    """Exact forward-backward marginal log-probabilities (N, 5) in FP64 from unified (N, 25) logits."""
-    n = len(logits)
-    if n == 0:
-        return np.zeros((0, 5), dtype=np.float32)
-
-    scores = logits.astype(np.float64).reshape(n, 5, 5)
-    matrices = np.exp(scores - scores.max(axis=(1, 2), keepdims=True))
-    if anchors is not None:
-        for t, a in enumerate(anchors):
-            if 1 <= a <= 5:
-                mask = np.arange(5) != (int(a) - 1)
-                matrices[t, :, mask] *= obs_noise
-
-    prefix = np.ones((n + 1, 5), dtype=np.float64)
-    suffix = np.ones_like(prefix)
-    for t in range(n):
-        nxt = prefix[t] @ matrices[t]
-        prefix[t + 1] = nxt / max(1e-30, float(nxt.sum()))
-        prv = matrices[n - 1 - t] @ suffix[n - t]
-        suffix[n - 1 - t] = prv / max(1e-30, float(prv.sum()))
-
-    posterior = prefix[1:] * suffix[1:]
-    posterior = np.maximum(1e-30, posterior / np.maximum(1e-30, posterior.sum(axis=1, keepdims=True)))
-    return np.log(posterior).astype(np.float32)
-
-
-def crf_25_viterbi_np(
-    logits: np.ndarray,
-    anchors: np.ndarray | None = None,
-    obs_noise: float = 1e-4,
-) -> np.ndarray:
-    """Exact Viterbi MAP decoding (N,) in 1..5 from unified (N, 25) logits."""
-    n = len(logits)
-    if n == 0:
-        return np.zeros(0, dtype=np.int64)
-
-    scores = logits.astype(np.float64).reshape(n, 5, 5).copy()
-    if anchors is not None:
-        pen = float(np.log(max(1e-12, obs_noise)))
-        for t, a in enumerate(anchors):
-            if 1 <= a <= 5:
-                mask = np.arange(5) != (int(a) - 1)
-                scores[t, :, mask] += pen
-
-    dp = scores[0].max(axis=0)
-    bp = np.zeros((n, 5), dtype=np.int64)
-    for t in range(1, n):
-        cand = dp[:, None] + scores[t]
-        bp[t] = cand.argmax(axis=0)
-        dp = cand[bp[t], np.arange(5)]
-
-    path = np.zeros(n, dtype=np.int64)
-    cur = int(dp.argmax())
-    path[-1] = cur + 1
-    for t in range(n - 1, 0, -1):
-        cur = int(bp[t, cur])
-        path[t - 1] = cur + 1
-    return path
-
-
-def crf_25_transition_matrices_np(logits: np.ndarray) -> np.ndarray:
-    """Return centered (max(0, N-1), 5, 5) transition potentials for TS solver."""
-    n = len(logits)
-    if n <= 1:
-        return np.zeros((0, 5, 5), dtype=np.float32)
-    tr = logits[1:].astype(np.float64).reshape(n - 1, 5, 5)
-    tr = tr - tr.mean(axis=(-2, -1), keepdims=True)
-    return tr.astype(np.float32)
-
-
-def _logsumexp_np(a: np.ndarray, axis: int | tuple[int, ...], keepdims: bool = False) -> np.ndarray:
-    m = np.max(a, axis=axis, keepdims=True)
-    res = m + np.log(np.sum(np.exp(a - m), axis=axis, keepdims=True))
-    if not keepdims:
-        if isinstance(axis, tuple):
-            for ax in sorted(axis, reverse=True):
-                res = np.squeeze(res, axis=ax)
-        else:
-            res = np.squeeze(res, axis=axis)
-    return res
-
-
-def lift_25_to_125_np(logits_25: np.ndarray) -> np.ndarray:
-    """Lift 1st-order (N, 25) CRF logits into 2nd-order (N, 125) trigram space invariant to f_{t-2}."""
-    n = len(logits_25)
-    if n == 0:
-        return np.zeros((0, 125), dtype=logits_25.dtype)
-    m = logits_25.reshape(n, 1, 5, 5)
-    return np.broadcast_to(m, (n, 5, 5, 5)).reshape(n, 125).copy()
-
-
 def partial_crf_125_loss(
     logits: torch.Tensor,
     y: torch.Tensor,
@@ -209,103 +140,6 @@ def partial_crf_125_loss(
         return (per_ex_loss * w).sum() / (per_ex_cnt * w).sum().clamp_min(1.0)
     denom = per_ex_cnt.sum().clamp_min(1.0)
     return per_ex_loss[per_ex_cnt > 0].sum() / denom
-
-
-def crf_125_marginals_np(
-    logits: np.ndarray,
-    anchors: np.ndarray | None = None,
-    obs_noise: float = 1e-4,
-) -> tuple[np.ndarray, np.ndarray]:
-    """
-    Exact forward-backward over 25 trigram states (f_{t-1}, f_t) in FP64.
-    Returns (unary_log_probs [N, 5], pair_log_marginals [max(0, N-1), 5, 5]).
-    """
-    n = len(logits)
-    if n == 0:
-        return np.zeros((0, 5), dtype=np.float32), np.zeros((0, 5, 5), dtype=np.float32)
-
-    scores = logits.astype(np.float64).reshape(n, 5, 5, 5).copy()
-    scores -= scores.max(axis=(1, 2, 3), keepdims=True)
-    if anchors is not None:
-        pen = float(np.log(max(1e-12, obs_noise)))
-        for t, a in enumerate(anchors):
-            if 1 <= a <= 5:
-                mask = np.arange(5) != (int(a) - 1)
-                scores[t, :, :, mask] += pen
-
-    alpha = np.zeros((n, 5, 5), dtype=np.float64)
-    alpha[0] = _logsumexp_np(scores[0], axis=0)
-    alpha[0] -= alpha[0].max()
-    for t in range(1, n):
-        cand = alpha[t - 1, :, :, None] + scores[t]
-        alpha[t] = _logsumexp_np(cand, axis=0)
-        alpha[t] -= alpha[t].max()
-
-    beta = np.zeros((n, 5, 5), dtype=np.float64)
-    for t in range(n - 2, -1, -1):
-        cand = scores[t + 1] + beta[t + 1, None, :, :]
-        beta[t] = _logsumexp_np(cand, axis=2)
-        beta[t] -= beta[t].max()
-
-    log_joint = alpha + beta
-    log_joint -= _logsumexp_np(log_joint, axis=(1, 2), keepdims=True)
-
-    unary_lp = _logsumexp_np(log_joint, axis=1)
-    unary_lp -= _logsumexp_np(unary_lp, axis=1, keepdims=True)
-    pair_lp = log_joint[1:] if n > 1 else np.zeros((0, 5, 5), dtype=np.float64)
-    return unary_lp.astype(np.float32), pair_lp.astype(np.float32)
-
-
-def crf_125_viterbi_np(
-    logits: np.ndarray,
-    anchors: np.ndarray | None = None,
-    obs_noise: float = 1e-4,
-) -> np.ndarray:
-    """Exact 2nd-order Viterbi MAP decoding (N,) in 1..5 from (N, 125) logits."""
-    n = len(logits)
-    if n == 0:
-        return np.zeros(0, dtype=np.int64)
-
-    scores = logits.astype(np.float64).reshape(n, 5, 5, 5).copy()
-    if anchors is not None:
-        pen = float(np.log(max(1e-12, obs_noise)))
-        for t, a in enumerate(anchors):
-            if 1 <= a <= 5:
-                mask = np.arange(5) != (int(a) - 1)
-                scores[t, :, :, mask] += pen
-
-    dp = scores[0].max(axis=0)
-    if n == 1:
-        _, c = np.unravel_index(int(dp.argmax()), (5, 5))
-        return np.array([int(c) + 1], dtype=np.int64)
-
-    bp = np.zeros((n, 5, 5), dtype=np.int64)
-    b_idx, c_idx = np.ogrid[:5, :5]
-    for t in range(1, n):
-        cand = dp[:, :, None] + scores[t]
-        bp[t] = cand.argmax(axis=0)
-        dp = cand[bp[t], b_idx, c_idx]
-
-    b, c = np.unravel_index(int(dp.argmax()), (5, 5))
-    path = np.zeros(n, dtype=np.int64)
-    path[n - 1] = int(c) + 1
-    path[n - 2] = int(b) + 1
-    for t in range(n - 1, 1, -1):
-        a = int(bp[t, b, c])
-        path[t - 2] = a + 1
-        c = int(b)
-        b = a
-    return path
-
-
-def crf_125_transition_matrices_np(logits: np.ndarray) -> np.ndarray:
-    """Return centered (max(0, N-1), 5, 5) transition potentials marginalized over f_{t-2}."""
-    n = len(logits)
-    if n <= 1:
-        return np.zeros((0, 5, 5), dtype=np.float32)
-    tr = logits[1:].astype(np.float64).reshape(n - 1, 5, 5, 5).mean(axis=1)
-    tr = tr - tr.mean(axis=(-2, -1), keepdims=True)
-    return tr.astype(np.float32)
 
 
 def partial_crf_loss(
@@ -382,67 +216,3 @@ def pair_ce_loss(
         return pair_logits.sum() * 0.0
     target = (y_u[mask] - 1) * 5 + (y_v[mask] - 1)
     return F.cross_entropy(pair_logits[mask], target, label_smoothing=label_smoothing)
-
-
-def crf_marginals_np(
-    unary: np.ndarray,
-    trans: np.ndarray,
-    anchors: np.ndarray | None = None,
-    obs_noise: float = 0.002,
-) -> np.ndarray:
-    n = len(unary)
-    if n == 0:
-        return np.zeros((0, 5), dtype=np.float32)
-    u = unary.astype(np.float64)
-    if anchors is not None:
-        for i, a in enumerate(anchors):
-            if 1 <= a <= 5:
-                mask = np.arange(5) != (a - 1)
-                u[i, mask] += np.log(obs_noise)
-    alpha = np.zeros((n, 5), dtype=np.float64)
-    alpha[0] = u[0]
-    for t in range(1, n):
-        scores = alpha[t - 1, :, None] + trans[t - 1].astype(np.float64) + u[t, None, :]
-        m = scores.max(axis=0)
-        alpha[t] = m + np.log(np.exp(scores - m).sum(axis=0))
-        alpha[t] -= alpha[t].max()
-    beta = np.zeros((n, 5), dtype=np.float64)
-    for t in range(n - 2, -1, -1):
-        scores = trans[t].astype(np.float64) + u[t + 1, None, :] + beta[t + 1, None, :]
-        m = scores.max(axis=1)
-        beta[t] = m + np.log(np.exp(scores - m[:, None]).sum(axis=1))
-        beta[t] -= beta[t].max()
-    log_post = alpha + beta
-    m = log_post.max(axis=1, keepdims=True)
-    log_post = log_post - (m + np.log(np.exp(log_post - m).sum(axis=1, keepdims=True)))
-    return log_post.astype(np.float32)
-
-
-def crf_viterbi_np(
-    unary: np.ndarray,
-    trans: np.ndarray,
-    anchors: np.ndarray | None = None,
-    obs_noise: float = 0.002,
-) -> np.ndarray:
-    n = len(unary)
-    if n == 0:
-        return np.zeros(0, dtype=np.int64)
-    u = unary.astype(np.float64)
-    if anchors is not None:
-        for i, a in enumerate(anchors):
-            if 1 <= a <= 5:
-                mask = np.arange(5) != (a - 1)
-                u[i, mask] += np.log(obs_noise)
-    dp = u[0].copy()
-    bp = np.zeros((n, 5), dtype=np.int64)
-    for t in range(1, n):
-        scores = dp[:, None] + trans[t - 1].astype(np.float64) + u[t, None, :]
-        bp[t] = scores.argmax(axis=0)
-        dp = scores[bp[t], np.arange(5)]
-    path = np.zeros(n, dtype=np.int64)
-    cur = int(dp.argmax())
-    path[-1] = cur + 1
-    for t in range(n - 1, 0, -1):
-        cur = int(bp[t, cur])
-        path[t - 1] = cur + 1
-    return path

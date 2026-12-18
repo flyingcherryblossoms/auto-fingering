@@ -322,6 +322,16 @@ python_has_modules() {
   "$py" -c "import $imports" >/dev/null 2>&1
 }
 
+python_has_fingering_runtime() {
+  local py="$1"
+  "$py" -c "import importlib.util as u, sys; np=u.find_spec('numpy') is not None; ort=u.find_spec('onnxruntime') is not None; th=u.find_spec('torch') is not None; sys.exit(0 if (np and (ort or th)) else 1)" >/dev/null 2>&1
+}
+
+python_has_onnxruntime() {
+  local py="$1"
+  "$py" -c "import importlib.util as u, sys; sys.exit(0 if (u.find_spec('numpy') is not None and u.find_spec('onnxruntime') is not None) else 1)" >/dev/null 2>&1
+}
+
 is_port_free() {
   local host="$1"
   local port="$2"
@@ -577,14 +587,15 @@ if [[ ! -f "$ROOT_DIR/.certs/key.pem" || ! -f "$ROOT_DIR/.certs/cert.pem" ]]; th
   fi
 fi
 
-# 探测指法推理 Python（按需单次运行仅需 torch, numpy，无需常驻 uvicorn）
+# 探测指法推理 Python（按需单次运行仅需 onnxruntime+numpy 或 torch+numpy，无需常驻 uvicorn）
 if [[ "$ENABLE_FINGERING" -eq 1 ]]; then
   RESOLVED_FINGERING_PY=""
   if [[ -n "$FINGERING_PYTHON" ]]; then
     if RESOLVED_FINGERING_PY="$(resolve_executable "$FINGERING_PYTHON")"; then
-      if ! python_has_modules "$RESOLVED_FINGERING_PY" "torch, numpy"; then
-        log_err "指定的 --fingering-python ($RESOLVED_FINGERING_PY) 缺少依赖（需要 torch, numpy）。"
-        log_err "  请运行: $RESOLVED_FINGERING_PY -m pip install -r server/requirements-service.txt"
+      if ! python_has_fingering_runtime "$RESOLVED_FINGERING_PY"; then
+        log_err "指定的 --fingering-python ($RESOLVED_FINGERING_PY) 缺少依赖（需要 onnxruntime+numpy 或 torch+numpy）。"
+        log_err "  轻量推理安装: $RESOLVED_FINGERING_PY -m pip install -r server/requirements-service-lite.txt"
+        log_err "  完整安装:     $RESOLVED_FINGERING_PY -m pip install -r server/requirements-service.txt"
         RESOLVED_FINGERING_PY=""
         PREFLIGHT_ERRORS=$((PREFLIGHT_ERRORS + 1))
       fi
@@ -606,18 +617,27 @@ if [[ "$ENABLE_FINGERING" -eq 1 ]]; then
     fi
     FINGERING_CANDIDATES+=("python3" "python3.12" "python3.11" "python")
 
+    FALLBACK_TORCH_PY=""
     for raw_cand in "${FINGERING_CANDIDATES[@]}"; do
-      if cand="$(resolve_executable "$raw_cand")" && python_has_modules "$cand" "torch, numpy"; then
-        RESOLVED_FINGERING_PY="$cand"
-        break
+      if cand="$(resolve_executable "$raw_cand")" && python_has_fingering_runtime "$cand"; then
+        if python_has_onnxruntime "$cand"; then
+          RESOLVED_FINGERING_PY="$cand"
+          break
+        elif [[ -z "$FALLBACK_TORCH_PY" ]]; then
+          FALLBACK_TORCH_PY="$cand"
+        fi
       fi
     done
+    if [[ -z "$RESOLVED_FINGERING_PY" && -n "$FALLBACK_TORCH_PY" ]]; then
+      RESOLVED_FINGERING_PY="$FALLBACK_TORCH_PY"
+    fi
 
     if [[ -z "$RESOLVED_FINGERING_PY" ]]; then
-      log_err "未找到包含指法推理依赖（torch, numpy）的 Python 环境。"
-      log_err "  推荐安装到现有或新建虚拟环境:"
-      log_err "    .venv-physics/bin/pip install -r server/requirements-service.txt"
-      log_err "    或创建独立环境: python3 -m venv .venv-fingering && .venv-fingering/bin/pip install -r server/requirements-service.txt"
+      log_err "未找到包含指法推理依赖（onnxruntime+numpy 或 torch+numpy）的 Python 环境。"
+      log_err "  推荐轻量安装（Mac mini / CPU，仅需 ~30MB，无需 PyTorch）:"
+      log_err "    python3 -m venv .venv-fingering && .venv-fingering/bin/pip install -r server/requirements-service-lite.txt"
+      log_err "  或完整安装（含 PyTorch 回退与 ONNX 导出能力）:"
+      log_err "    python3 -m venv .venv-fingering && .venv-fingering/bin/pip install -r server/requirements-service.txt"
       log_err "  如果暂不需要高精度指法推理，可加参数: --no-fingering"
       PREFLIGHT_ERRORS=$((PREFLIGHT_ERRORS + 1))
     fi
@@ -673,7 +693,9 @@ fi
 # 检查模型权重状态
 WEIGHTS_STATUS="跳过（未启用指法服务）"
 if [[ "$ENABLE_FINGERING" -eq 1 ]]; then
-  if [[ -f "$MODEL_DIR/manifest.json" ]]; then
+  if [[ -f "$MODEL_DIR/onnx/manifest.json" ]]; then
+    WEIGHTS_STATUS="已就绪 ONNX 轻量包 ($MODEL_DIR/onnx/manifest.json)"
+  elif [[ -f "$MODEL_DIR/manifest.json" ]]; then
     WEIGHTS_STATUS="已就绪 ($MODEL_DIR/manifest.json)"
   elif [[ "$AUTO_DOWNLOAD_WEIGHTS" -eq 0 ]]; then
     log_err "缺少指法模型权重 ($MODEL_DIR/manifest.json)，且已设置 --no-download。"
@@ -681,13 +703,13 @@ if [[ "$ENABLE_FINGERING" -eq 1 ]]; then
     WEIGHTS_STATUS="缺失"
     PREFLIGHT_ERRORS=$((PREFLIGHT_ERRORS + 1))
   else
-    if [[ -n "$FINGERING_PYTHON" ]] && ! python_has_modules "$FINGERING_PYTHON" "huggingface_hub"; then
-      log_err "缺少模型权重 ($MODEL_DIR/manifest.json)，且 $FINGERING_PYTHON 未安装 huggingface_hub 无法自动下载。"
+    if [[ "${FINGERING_WEIGHTS_SOURCE:-auto}" == "huggingface" && -n "$FINGERING_PYTHON" ]] && ! python_has_modules "$FINGERING_PYTHON" "huggingface_hub"; then
+      log_err "缺少模型权重 ($MODEL_DIR/manifest.json)，且指定了 HuggingFace 源但 $FINGERING_PYTHON 未安装 huggingface_hub。"
       log_err "  请运行: $FINGERING_PYTHON -m pip install huggingface_hub"
       WEIGHTS_STATUS="缺失（无法自动下载）"
       PREFLIGHT_ERRORS=$((PREFLIGHT_ERRORS + 1))
     else
-      WEIGHTS_STATUS="缺失（启动时将从 HuggingFace 自动下载到 $MODEL_DIR）"
+      WEIGHTS_STATUS="缺失（启动时将自动从 GitHub Release 下载 ONNX 轻量包到 $MODEL_DIR/onnx）"
     fi
   fi
 fi
@@ -814,8 +836,8 @@ fi
 # 2. 模型权重下载 & 生产构建（启动子进程前完成）
 # ==============================================================================
 
-if [[ "$ENABLE_FINGERING" -eq 1 && ! -f "$MODEL_DIR/manifest.json" ]]; then
-  log_info "未检测到指法权重 ($MODEL_DIR/manifest.json)，正在从 HuggingFace 下载..."
+if [[ "$ENABLE_FINGERING" -eq 1 && ! -f "$MODEL_DIR/manifest.json" && ! -f "$MODEL_DIR/onnx/manifest.json" ]]; then
+  log_info "未检测到指法权重 ($MODEL_DIR)，正在从 GitHub Release 下载 ONNX 轻量权重包..."
   "$FINGERING_PYTHON" "$ROOT_DIR/scripts/fingering/download_weights.py" --target-dir "$MODEL_DIR"
 fi
 

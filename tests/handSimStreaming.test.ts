@@ -825,4 +825,59 @@ describe("Windowed streaming, determinism across speed/loop/scrub, cancellation,
     expect(provider.getFrameAt(5.5)).not.toBeNull();
     provider.dispose();
   });
+
+  it("does not turn a shared boundary frame (t=3.0) into a 1-frame ghost window for [3,4]", async () => {
+    const { ScoreWindowTimeline } = await import("../src/handSim/streamingClient");
+    const timeline = new ScoreWindowTimeline("ghost-check", 30);
+    const frames0to3 = [
+      ...makeWindowFrames(0, 0, 1, 30),
+      ...makeWindowFrames(1, 1, 2, 30).slice(1),
+      ...makeWindowFrames(2, 2, 3, 30).slice(1),
+    ];
+    const added = timeline.mergeResponse({
+      protocolVersion: HAND_SIM_PROTOCOL_VERSION,
+      contactsHash: "ghost-check",
+      handModel: "M",
+      sampleRateHz: 30,
+      windowStartSec: 0,
+      windowEndSec: 3,
+      frames: frames0to3,
+      complete: true,
+      readyWindowIndices: [0, 1, 2, 3, 4, 5],
+      totalWindows: 6,
+      windowSizeSec: 1,
+      scoreStartSec: 0,
+      scoreEndSec: 6,
+    });
+
+    expect(added).toBe(3);
+    expect(timeline.getReadyIndices()).toEqual([0, 1, 2]);
+    expect(timeline.hasCoverageFor(3.5)).toBe(false);
+    expect(timeline.sampleAt(3.5)).toBeNull();
+
+    // Subsequent delivery of Window 3..5 populates [3,4] properly with full frame timestamps.
+    const frames3to6 = [
+      ...makeWindowFrames(3, 3, 4, 30),
+      ...makeWindowFrames(4, 4, 5, 30).slice(1),
+      ...makeWindowFrames(5, 5, 6, 30).slice(1),
+    ];
+    timeline.mergeResponse({
+      protocolVersion: HAND_SIM_PROTOCOL_VERSION,
+      contactsHash: "ghost-check",
+      handModel: "M",
+      sampleRateHz: 30,
+      windowStartSec: 3,
+      windowEndSec: 6,
+      frames: frames3to6,
+      complete: true,
+      readyWindowIndices: [0, 1, 2, 3, 4, 5],
+      totalWindows: 6,
+      windowSizeSec: 1,
+      scoreStartSec: 0,
+      scoreEndSec: 6,
+    });
+    expect(timeline.getReadyIndices()).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(timeline.complete).toBe(true);
+    expect(timeline.sampleAt(3.5)?.timeSec).toBeCloseTo(3.5, 2);
+  });
 });

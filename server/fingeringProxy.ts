@@ -59,8 +59,17 @@ interface ModelManifestInfo {
   useMarginals: boolean;
   useTta: boolean;
   motifPool: number;
+  hasOnnx?: boolean;
+  hasTorch?: boolean;
+  precision?: string;
   structuredWeights?: Record<string, number>;
   error?: string;
+}
+
+interface PythonRuntimeCaps {
+  pythonBin: string;
+  hasOnnx: boolean;
+  hasTorch: boolean;
 }
 
 interface DiskCacheEnvelope {
@@ -140,9 +149,119 @@ function validatePredictRequest(raw: unknown): FingeringPredictRequest | null {
   };
 }
 
+function validateOnnxBundle(
+  onnxDir: string,
+  expectedSourceSha?: string
+): {
+  ok: boolean;
+  rawManifest: string;
+  parsed: Record<string, unknown>;
+  fileStamps: string[];
+  precision: string;
+} | null {
+  const manifestPath = path.join(onnxDir, "manifest.json");
+  if (!fs.existsSync(manifestPath)) return null;
+  let rawManifest: string;
+  let parsed: Record<string, unknown>;
+  try {
+    rawManifest = fs.readFileSync(manifestPath, "utf-8");
+    parsed = JSON.parse(rawManifest) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+  if (parsed.format !== "onnx-v1") return null;
+  if (
+    expectedSourceSha &&
+    typeof parsed.source_manifest_sha256 === "string" &&
+    parsed.source_manifest_sha256 &&
+    parsed.source_manifest_sha256 !== expectedSourceSha
+  ) {
+    return null;
+  }
+  const models = Array.isArray(parsed.models) ? parsed.models : [];
+  if (models.length === 0) return null;
+
+  const fileStamps: string[] = [];
+  for (const entry of models) {
+    if (!entry || typeof entry !== "object") return null;
+    const rec = entry as { file?: unknown; pair_file?: unknown };
+    if (typeof rec.file !== "string" || !rec.file) return null;
+    const bbPath = path.join(onnxDir, rec.file);
+    if (!fs.existsSync(bbPath)) return null;
+    const bbStat = fs.statSync(bbPath);
+    fileStamps.push(`onnx:${rec.file}:${bbStat.size}:${Math.trunc(bbStat.mtimeMs)}`);
+    if (typeof rec.pair_file === "string" && rec.pair_file) {
+      const prPath = path.join(onnxDir, rec.pair_file);
+      if (!fs.existsSync(prPath)) return null;
+      const prStat = fs.statSync(prPath);
+      fileStamps.push(`onnx:${rec.pair_file}:${prStat.size}:${Math.trunc(prStat.mtimeMs)}`);
+    }
+  }
+  return {
+    ok: true,
+    rawManifest,
+    parsed,
+    fileStamps,
+    precision: typeof parsed.precision === "string" ? parsed.precision : "fp32",
+  };
+}
+
 export function computeModelFingerprint(modelDir: string): ModelManifestInfo {
   const manifestPath = path.join(modelDir, "manifest.json");
+  const nestedOnnxDir = path.join(modelDir, "onnx");
+
+  // Support direct ONNX-only directory (`<modelDir>/manifest.json` with format="onnx-v1")
+  const directOnnx = validateOnnxBundle(modelDir);
+  if (directOnnx) {
+    const hash = createHash("sha256");
+    hash.update(directOnnx.rawManifest);
+    for (const stamp of directOnnx.fileStamps) hash.update(`|${stamp}`);
+    const parsed = directOnnx.parsed;
+    const models = Array.isArray(parsed.models) ? parsed.models : [];
+    return {
+      ok: true,
+      fingerprint: hash.digest("hex").slice(0, 24),
+      version: String(parsed.version ?? "v2.9"),
+      modelsCount: models.length,
+      useMarginals: Boolean(parsed.use_marginals ?? true),
+      useTta: Boolean(parsed.use_tta ?? true),
+      motifPool: Number(parsed.motif_pool ?? 0),
+      hasOnnx: true,
+      hasTorch: false,
+      precision: directOnnx.precision,
+      structuredWeights:
+        parsed.structured_weights && typeof parsed.structured_weights === "object"
+          ? (parsed.structured_weights as Record<string, number>)
+          : undefined,
+    };
+  }
+
+  // Support nested ONNX-only directory (`<modelDir>/onnx/manifest.json` without .pt files)
   if (!fs.existsSync(manifestPath)) {
+    const nestedOnlyOnnx = validateOnnxBundle(nestedOnnxDir);
+    if (nestedOnlyOnnx) {
+      const hash = createHash("sha256");
+      hash.update(nestedOnlyOnnx.rawManifest);
+      for (const stamp of nestedOnlyOnnx.fileStamps) hash.update(`|${stamp}`);
+      const parsed = nestedOnlyOnnx.parsed;
+      const models = Array.isArray(parsed.models) ? parsed.models : [];
+      return {
+        ok: true,
+        fingerprint: hash.digest("hex").slice(0, 24),
+        version: String(parsed.version ?? "v2.9"),
+        modelsCount: models.length,
+        useMarginals: Boolean(parsed.use_marginals ?? true),
+        useTta: Boolean(parsed.use_tta ?? true),
+        motifPool: Number(parsed.motif_pool ?? 0),
+        hasOnnx: true,
+        hasTorch: false,
+        precision: nestedOnlyOnnx.precision,
+        structuredWeights:
+          parsed.structured_weights && typeof parsed.structured_weights === "object"
+            ? (parsed.structured_weights as Record<string, number>)
+            : undefined,
+      };
+    }
     return {
       ok: false,
       fingerprint: "",
@@ -155,10 +274,12 @@ export function computeModelFingerprint(modelDir: string): ModelManifestInfo {
     };
   }
 
+  let rawManifestBytes: Buffer;
   let rawManifest: string;
   let parsed: Record<string, unknown>;
   try {
-    rawManifest = fs.readFileSync(manifestPath, "utf-8");
+    rawManifestBytes = fs.readFileSync(manifestPath);
+    rawManifest = rawManifestBytes.toString("utf-8");
     parsed = JSON.parse(rawManifest) as Record<string, unknown>;
   } catch (err) {
     return {
@@ -187,9 +308,13 @@ export function computeModelFingerprint(modelDir: string): ModelManifestInfo {
     };
   }
 
+  const sourceManifestSha = createHash("sha256").update(rawManifestBytes).digest("hex");
+  const nestedOnnx = validateOnnxBundle(nestedOnnxDir, sourceManifestSha);
+
   const hash = createHash("sha256");
   hash.update(rawManifest);
 
+  let allPtPresent = true;
   for (const entry of models) {
     if (!entry || typeof entry !== "object" || typeof (entry as { file?: unknown }).file !== "string") {
       return {
@@ -206,19 +331,28 @@ export function computeModelFingerprint(modelDir: string): ModelManifestInfo {
     const file = (entry as { file: string }).file;
     const ckptPath = path.join(modelDir, file);
     if (!fs.existsSync(ckptPath)) {
-      return {
-        ok: false,
-        fingerprint: "",
-        version: String(parsed.version ?? "v2.9"),
-        modelsCount: 0,
-        useMarginals: Boolean(parsed.use_marginals ?? true),
-        useTta: Boolean(parsed.use_tta ?? true),
-        motifPool: Number(parsed.motif_pool ?? 0),
-        error: `缺少指法权重文件: ${ckptPath}`,
-      };
+      allPtPresent = false;
+      if (!nestedOnnx) {
+        return {
+          ok: false,
+          fingerprint: "",
+          version: String(parsed.version ?? "v2.9"),
+          modelsCount: 0,
+          useMarginals: Boolean(parsed.use_marginals ?? true),
+          useTta: Boolean(parsed.use_tta ?? true),
+          motifPool: Number(parsed.motif_pool ?? 0),
+          error: `缺少指法权重文件: ${ckptPath}`,
+        };
+      }
+      continue;
     }
     const stat = fs.statSync(ckptPath);
     hash.update(`|${file}:${stat.size}:${Math.trunc(stat.mtimeMs)}`);
+  }
+
+  if (nestedOnnx) {
+    hash.update(`|onnx_precision:${nestedOnnx.precision}`);
+    for (const stamp of nestedOnnx.fileStamps) hash.update(`|${stamp}`);
   }
 
   return {
@@ -229,6 +363,9 @@ export function computeModelFingerprint(modelDir: string): ModelManifestInfo {
     useMarginals: Boolean(parsed.use_marginals ?? true),
     useTta: Boolean(parsed.use_tta ?? true),
     motifPool: Number(parsed.motif_pool ?? 0),
+    hasOnnx: Boolean(nestedOnnx),
+    hasTorch: allPtPresent,
+    precision: nestedOnnx?.precision,
     structuredWeights:
       parsed.structured_weights && typeof parsed.structured_weights === "object"
         ? (parsed.structured_weights as Record<string, number>)
@@ -263,25 +400,46 @@ function isExecutableFile(candidate: string): boolean {
   }
 }
 
-function pythonHasTorchAndNumpy(pythonBin: string): boolean {
+function probePythonRuntime(pythonBin: string): PythonRuntimeCaps | null {
   try {
-    execFileSync(pythonBin, ["-c", "import torch, numpy"], {
-      stdio: "ignore",
-      timeout: 15_000,
-    });
-    return true;
+    const out = execFileSync(
+      pythonBin,
+      [
+        "-c",
+        "import importlib.util as u; np=u.find_spec('numpy') is not None; ort=u.find_spec('onnxruntime') is not None; th=u.find_spec('torch') is not None; print(f'{int(np)},{int(ort)},{int(th)}')",
+      ],
+      {
+        stdio: ["ignore", "pipe", "ignore"],
+        timeout: 15_000,
+        encoding: "utf-8",
+      }
+    ).trim();
+    const [hasNp, hasOrt, hasTh] = out.split(",").map((v) => v === "1");
+    if (!hasNp || (!hasOrt && !hasTh)) return null;
+    return { pythonBin, hasOnnx: hasOrt, hasTorch: hasTh };
   } catch {
-    return false;
+    return null;
   }
 }
 
-function resolveOnDemandPython(rootDir: string, explicit?: string): string | null {
+function resolveOnDemandPython(
+  rootDir: string,
+  explicit?: string,
+  hasOnnxBundle = true,
+  hasTorchBundle = true
+): PythonRuntimeCaps | null {
+  const isCompatible = (caps: PythonRuntimeCaps | null): caps is PythonRuntimeCaps => {
+    if (!caps) return false;
+    return (hasOnnxBundle && caps.hasOnnx) || (hasTorchBundle && caps.hasTorch);
+  };
+
   const envPy = explicit || process.env.FINGERING_PYTHON;
   if (envPy) {
-    if (envPy.includes("/") || envPy.includes(path.sep)) {
-      return isExecutableFile(envPy) && pythonHasTorchAndNumpy(envPy) ? envPy : null;
+    if ((envPy.includes("/") || envPy.includes(path.sep)) && !isExecutableFile(envPy)) {
+      return null;
     }
-    return pythonHasTorchAndNumpy(envPy) ? envPy : null;
+    const caps = probePythonRuntime(envPy);
+    return isCompatible(caps) ? caps : null;
   }
 
   const candidates: string[] = [
@@ -300,15 +458,21 @@ function resolveOnDemandPython(rootDir: string, explicit?: string): string | nul
   }
   candidates.push("/root/venv-314/bin/python3", "python3", "python3.12", "python3.11", "python");
 
+  let fallbackTorch: PythonRuntimeCaps | null = null;
   for (const cand of candidates) {
     if ((cand.includes("/") || cand.includes(path.sep)) && !isExecutableFile(cand)) {
       continue;
     }
-    if (pythonHasTorchAndNumpy(cand)) {
-      return cand;
+    const caps = probePythonRuntime(cand);
+    if (!isCompatible(caps)) continue;
+    if (hasOnnxBundle && caps.hasOnnx) {
+      return caps;
+    }
+    if (!fallbackTorch) {
+      fallbackTorch = caps;
     }
   }
-  return null;
+  return fallbackTorch;
 }
 
 export function defaultRunOneShot(
@@ -484,7 +648,8 @@ export function createFingeringMiddleware(options?: FingeringPluginOptions) {
   const memoryCache = new Map<string, Record<string, unknown>>();
   const inFlight = new Map<string, Promise<Record<string, unknown>>>();
   let queueTail: Promise<void> = Promise.resolve();
-  let cachedPythonBin: string | null | undefined = undefined;
+  let cachedPythonCaps: PythonRuntimeCaps | null | undefined = undefined;
+  let cachedPythonManifestKey = "";
 
   function isEnabled(): boolean {
     if (options?.enabled !== undefined) return options.enabled;
@@ -497,14 +662,25 @@ export function createFingeringMiddleware(options?: FingeringPluginOptions) {
     return trimmed ? trimmed : undefined;
   }
 
-  function getPythonBin(): string | null {
+  function getPythonCaps(manifestInfo: ModelManifestInfo): PythonRuntimeCaps | null {
     if (options?.runOneShot) {
-      return options.pythonBin ?? "mock-python";
+      return {
+        pythonBin: options.pythonBin ?? "mock-python",
+        hasOnnx: Boolean(manifestInfo.hasOnnx),
+        hasTorch: true,
+      };
     }
-    if (cachedPythonBin === undefined) {
-      cachedPythonBin = resolveOnDemandPython(rootDir, options?.pythonBin);
+    const key = `${Boolean(manifestInfo.hasOnnx)}:${Boolean(manifestInfo.hasTorch)}`;
+    if (cachedPythonCaps === undefined || cachedPythonManifestKey !== key) {
+      cachedPythonCaps = resolveOnDemandPython(
+        rootDir,
+        options?.pythonBin,
+        Boolean(manifestInfo.hasOnnx),
+        Boolean(manifestInfo.hasTorch)
+      );
+      cachedPythonManifestKey = key;
     }
-    return cachedPythonBin;
+    return cachedPythonCaps;
   }
 
   function rememberMemory(key: string, value: Record<string, unknown>): void {
@@ -672,21 +848,31 @@ export function createFingeringMiddleware(options?: FingeringPluginOptions) {
         });
         return;
       }
-      const pythonBin = getPythonBin();
-      if (!pythonBin) {
+      const pyCaps = getPythonCaps(manifestInfo);
+      if (!pyCaps) {
         sendJson(res, 503, {
           ok: false,
           mode: "on-demand",
-          error: "未找到包含 torch 和 numpy 的 Python 环境，无法执行按需指法推理。",
+          error:
+            "未找到包含 onnxruntime/torch 与 numpy 的 Python 环境，无法执行按需指法推理（轻量安装: pip install -r server/requirements-service-lite.txt）。",
         });
         return;
       }
+      const forcedBackend = (process.env.FINGERING_BACKEND || "auto").trim().toLowerCase();
+      const activeBackend =
+        forcedBackend === "torch" || forcedBackend === "pytorch"
+          ? "torch"
+          : manifestInfo.hasOnnx && pyCaps.hasOnnx
+            ? "onnx"
+            : "torch";
       const diskStats = getDiskCacheStats();
       sendJson(res, 200, {
         ok: true,
         mode: "on-demand",
+        backend: activeBackend,
+        ...(activeBackend === "onnx" && manifestInfo.precision ? { precision: manifestInfo.precision } : {}),
         version: manifestInfo.version,
-        device: "on-demand",
+        device: activeBackend === "onnx" ? "on-demand (onnx)" : "on-demand",
         base_models: manifestInfo.modelsCount,
         refiners: 0,
         ar_models: 0,
@@ -745,14 +931,16 @@ export function createFingeringMiddleware(options?: FingeringPluginOptions) {
         return;
       }
 
-      const pythonBin = getPythonBin();
-      if (!pythonBin) {
+      const pyCaps = getPythonCaps(manifestInfo);
+      if (!pyCaps) {
         sendJson(res, 503, {
           ok: false,
-          error: "未找到包含 torch 和 numpy 的 Python 环境，无法执行按需指法推理。",
+          error:
+            "未找到包含 onnxruntime/torch 与 numpy 的 Python 环境，无法执行按需指法推理（轻量安装: pip install -r server/requirements-service-lite.txt）。",
         });
         return;
       }
+      const pythonBin = pyCaps.pythonBin;
 
       const bypassHeader = String(req.headers["x-bypass-cache"] ?? "").trim() === "1";
 
