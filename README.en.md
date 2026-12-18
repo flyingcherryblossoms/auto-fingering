@@ -1,6 +1,6 @@
-# MusicXML Piano Auto-Fingering
+# MusicXML piano auto-fingering
 
-> Open MusicXML or MXL, work through a score one step at a time, and export the fingering you choose. Built-in scales and arpeggios cover all 12 major keys.
+Open a MusicXML or MXL score in the browser, compute two-hand piano fingering, practice step by step, and write the confirmed fingering back to the score without losing layout or markings. You can also start immediately with 48 built-in major scales and arpeggios.
 
 [中文](README.md) · **English**
 
@@ -11,40 +11,80 @@
 [![CI](https://github.com/sunstrikes/auto-fingering/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/sunstrikes/auto-fingering/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-![Both hands playing a C major scale, with the upcoming thumb crossing shown in the practice strip](docs/screenshots/practice.png)
+![Both hands practicing a C major scale with high-accuracy fingering, thumb-under preview, and 3D translucent hands](docs/screenshots/practice.png)
 
-*Left-hand notes appear in purple and right-hand notes in teal. As you play E, the strip shows the right thumb passing under to F. See the [iPad view](docs/screenshots/practice-ipad.png) and [training and evaluation notes](docs/practice-and-fingering.md).*
+*Left-hand notes appear in purple and right-hand notes in teal. At E2 / E4, the practice strip previews the right-hand thumb passing under to F4 while the 88-key keyboard renders the 3D translucent hand overlay. See also the [iPad portrait view](docs/screenshots/practice-ipad.png).*
 
-## Features
+## How it works
 
-- **Fingering and score repair**. The default sequence model runs locally in the browser with about 164 KiB of weights. It uses notes on both sides of a passage and known fingers. The solver accounts for reach, held keys and movement time. Pinning a note can inform the suggestions around it.
-- **Technique studies and step practice**. Choose a scale or major triad arpeggio, one or two octaves, in any major key. Practice hands separately, audition one step, loop the current measure and retry a difficult measure after the pass.
-- **Dual-hand 88-key & risk visualization** — inline fingering bubbles on the score, `Hand Position` bands, `Transition Cue`s (thumb-under, cross-over, position shift, wide stretch), a per-measure risk gutter on the left margin, horizontal-scroll / paginated layouts, zoom and `<` `>` warning navigation. A shared 88-key keyboard distinguishes the hands by colour and renders continuous SVG `Hand Posture` skeletons.
-- **Symbolic chunking & retrieval cues** — a dedicated `chunking.worker` runs symbolic phrase chunking, `Passage Cluster` repetition detection and motor-overlay analysis; supports manual barline Split/Merge overrides and `Performance Cue` editing.
-- **Interactive overrides** — while stopped, click any note to pin an anchor and locally re-solve only the affected phrase in the worker. Supports `phrase` / `pinOnly` anchor semantics, undo/redo and a `Before → After` diff.
-- **Free Studio practice**:
-  - continuous `0.25x–1.5x` speed scaling with proportional BPM remapping, an independent metronome and a one-measure `Count-In`;
-  - Web MIDI digital-piano input with hot-plug, port selection, selectable piano timbres and local-sound toggle, plus virtual 88-key / QWERTY input when no piano is connected;
-  - `Waiting Mode` advances one practice step at a time and accepts rolled chords (accumulated `NoteOn` hits), guards against repeated same-pitch notes, flags wrong notes in red, can skip grace notes, and supports strictness toggles;
-  - `Practice Mode`: both hands / right hand only (left-hand accompaniment) / left hand only (right-hand accompaniment);
-  - whole-measure `A-B Loop`, optionally with a one-measure gap between repetitions.
-- **Guided Session (science-based practice)**:
-  - single-piece time-boxed scheduling (`15 / 25 / 40 min`), `MacroSection` filtering, blind probe, cold-start drill and full-piece quick triage;
-  - interleaved `Motor-FSRS` & `MotorScheduler` queueing, Stage 0 step-by-step waiting (graduates after 1 pass at ≥90% or a 2-minute cap), speed ladders and `Bridge Window` transitions;
-  - zero-reflow OSMD SVG Fading Scaffolding (`L0–L3`, L3 silent beat and `B0` 1.5s fingering peek), configurable Eye-Hand Span (`EHS`) overlay, `Micro-Rest` / `Early Macro-Rest` veils and `Audiation Priming`;
-  - hands-on-keys command routing via `A0` / `A0+A#0` / `B0` / `C8` (plus optional `CC64` sustain pedal).
-- **5-dimension Acoustic Profile & External-Focus Coach** — `Bounded Window Attribution` computes 5 hardware-invariant acoustic capsules (timing evenness, voicing, articulation, pedal clarity, hand sync) and trouble-measure hotspots after continuous bouts; `External-Focus Coach` provides offline templates plus optional BYOK / PKCE LLM coaching (sending structured summaries only, never raw MIDI timestamps).
-- **Lossless import/export & local persistence** — `.musicxml`, `.xml` and `.mxl` export preserving original layout, `<direction>`, `<lyric>` and existing `<fingering>` tags; IndexedDB caching for scores, anchor drafts and practice events with cross-device JSON union backup/merge.
-- **MuseScore import CLI** — `npm run musescore:import` (`bin/musescore-import.mjs`) converts MuseScore 4 SVG pages + MIDI into `.musicxml` / `.mxl`.
-- **Data handling**. Fingering inference runs in a local Web Worker. When you upload or drop a score, the app also tries to send the original file to the same site's `/api/scores` library. The included dev and preview servers save it in `uploaded-scores/` where other users of the server can open it. Built-in exercises and examples skip that upload.
+The application separates fingering inference, interactive practice, and 3D physical hand simulation into three decoupled layers. The web frontend runs standalone in the browser, and you can optionally attach the local Python inference runner and MuJoCo physics server.
 
-![Guided Session Stage 0 interface](docs/screenshots/guided.png)
+```mermaid
+flowchart LR
+  A[".musicxml / .mxl"] --> B["Score parser<br/>Preserves layout & existing fingerings"]
+  B --> C["Neural prior<br/>Local ONNX V2.9 ensemble or browser model"]
+  C --> D["Constraint solver<br/>S/M/L hand span, held notes & wrist cost"]
+  D --> E["Sheet music + 88-key studio<br/>Free Studio / Guided Session"]
+  D -. "Read-only key contacts" .-> F["Optional: MuJoCo physics backend<br/>Three.js 3D translucent hand overlay"]
+  F -.-> E
+  E --> G["Pin note anchors / edit chunks"]
+  G --> D
+  E --> H["Lossless .musicxml / .mxl export"]
+```
 
-*Guided Session Stage 0 view: active chunk focus framing, dimmed non-active measures, `A0+` command-key badge, and 88-key hand posture guidance.*
+### Neural prior and constrained search
+
+A neural network predicting one note at a time can assign the same finger to two notes in a chord or propose unreachable spans, whereas hand-written rules alone miss idiomatic phrasing. The solver combines both steps:
+
+1. A neural prior reads surrounding notes and known fingerings to estimate per-note probabilities for fingers 1 through 5 along with intra-chord finger pairing preferences.
+2. The TypeScript constraint solver ([`src/solver/solveFingering.ts`](src/solver/solveFingering.ts)) finds a valid path for the selected `S`, `M`, or `L` hand span using backward dynamic programming (or bounded beam A* when held notes span across beats). Pinned anchors, chord non-duplication, and tie continuations act as hard constraints, while movement costs score black-key depth, finger stretch, repeated runs, and wrist travel time.
+3. Clicking any note while stopped pins a finger anchor and locally re-solves the affected phrase in a Web Worker while keeping neighboring hand positions consistent.
+
+Switch models under Settings -> Fingering style. When the local high-accuracy service is unavailable, the app falls back to the bundled browser model:
+
+| Mode | Runtime | Details |
+| --- | --- | --- |
+| High-accuracy service (default) | On-demand local Python subprocess (`/api/fingering`) | V2.9 4-model ensemble (3 BiLSTM + 1 Conformer with 2nd-order CRF); prefers lightweight ONNX Runtime, exits after inference, and caches results on disk |
+| Sequence model | Browser Web Worker (~164 KiB) | Quantized BiLSTM + CRF; works offline with no backend |
+| Lightweight TCN | Browser Web Worker (~120 KiB) | Temporal convolutional network with a smaller footprint |
+| Lumikey | Browser Web Worker (~790 KiB) | Pretrained Transformer with finger history |
+| Classic | Browser Web Worker (0 bytes) | Ergonomic cost model, repeated-pattern folding, and constrained search |
+
+Training corpora, holdout evaluations, and reproduction scripts live in [Fingering models, training, and evaluation](docs/practice-and-fingering.md).
+
+### Optional 3D physical hand simulation
+
+When the local MuJoCo service is running, the frontend converts solved fingerings into a read-only `Key Contact` stream and sends it to `/api/physics`. The Python physics backend simulates a 28-DOF standard `M` hand model over an 88-key keyboard with contact validation, streaming trajectories window by window to a Three.js top-down dual-color translucent overlay. The physics layer never modifies sheet-music fingerings; when offline, the keyboard falls back to target key highlights, finger badges, and next-step previews. Details and benchmarks live in [Hand simulation and regression data](docs/fingering/README.md).
+
+## Core capabilities
+
+### Automatic fingering and lossless export
+
+Import `.musicxml`, `.xml`, or `.mxl` files to generate two-hand or single-hand fingerings with inline risk markers (thumb-under, cross-over, position shifts, wide stretches, and score repair suggestions) plus a left-margin measure risk gutter. Switch between `S`, `M`, and `L` hand spans, adjust model influence, optionally ignore printed fingerings, pin individual notes with undo/redo, and export standard W3C MusicXML `<notations><technical><fingering>` tags while keeping original layout, lyrics, and directions intact.
+
+### Free Studio practice
+
+Built-in technique studies provide 48 two-hand scores (12 major keys x scale or major triad arpeggio x 1 or 2 octaves), and any uploaded score can be practiced in the same studio. Controls include `0.25x-1.5x` tempo scaling, metronome with a 1-measure count-in, hands-separate accompaniment, whole-measure A-B looping, and Waiting Mode (accepts rolled chords, flags wrong pitches, and tracks first-try accuracy with one-click retry on trouble measures). Connect a digital piano over Web MIDI with hot-plug support, or play via the on-screen 88-key keyboard or computer keyboard.
+
+### Guided Session
+
+Open Guided Session from the top bar for time-boxed practice (`15`, `25`, or `40 min`). A background worker splits the piece into symbolic chunks and detects repeated passages, then interleaves chunks with spaced repetition, step-by-step waiting, tempo ladders, fading fingering scaffolding, configurable eye-hand span overlays, and hands-on-keys command routing (`A0`, `A#0`, `B0`, `C8`). After continuous play, the app computes a 5-dimension acoustic profile (timing evenness, voicing, articulation, pedal clarity, and hand sync) with local template coaching and optional BYOK external LLM feedback (sending structured summaries only, never raw MIDI timestamps).
+
+![Guided Session planner and 3D hand simulation on a full piece](docs/screenshots/guided.png)
+
+*Guided Session view on "Wuchang": duration, scope, and repeated-passage plan on the left; high-accuracy fingerings, risk gutter, and repair suggestions in the center; 88-key 3D physical hand overlay with `A0` / `C8` command-key badges at the bottom.*
+
+### Local storage and CLI tools
+
+Practice history, anchor drafts, and chunk edits persist in browser IndexedDB with cross-device JSON backup and union merge. Uploaded or dropped scores are also sent to the same-origin `/api/scores` library (`uploaded-scores/` on the included dev/preview servers), while built-in studies and examples stay local. The repository also includes `npm run musescore:import` (`bin/musescore-import.mjs`) to convert MuseScore 4 SVG pages and MIDI into `.musicxml` or `.mxl`.
 
 ## Quick start
 
-Requirements: **Node.js `>=22.12.0`** (required by Vite 8 and Vitest 5) and npm.
+Prerequisites: Node.js `>=22.12.0` and npm. Local high-accuracy fingering requires Python 3 (`onnxruntime` and `numpy`); optional MuJoCo 3D hand simulation requires Python 3.12 (`>=3.11,<3.13`).
+
+### Frontend only (no Python required)
+
+The browser bundle includes offline fingering models and runs the 88-key piano with target highlights, finger numbers, and next-step previews:
 
 ```bash
 git clone git@github.com:sunstrikes/auto-fingering.git
@@ -53,146 +93,144 @@ npm install
 npm run dev
 ```
 
-Open the [local studio](https://localhost:5173) with its self-signed HTTPS certificate for Web MIDI. Start with a built-in study or try a [sample score](test-corpus/).
+Open <https://localhost:5173> and trust the self-signed HTTPS certificate (required for Web MIDI). Start from Technique Studies or open a score from [test-corpus/](test-corpus/).
 
-Production build and preview:
+### Full local stack (frontend + ONNX fingering + 3D hand physics)
+
+1. Install frontend dependencies:
 
 ```bash
-npm run build
-npm run preview
+npm install
 ```
 
-## Workflow
+2. Create Python virtual environments for the local backends you want (`scripts/start.sh` auto-detects `.venv-fingering` and `.venv-physics`):
 
-1. **Choose a score**. Open Technique Studies from the welcome screen or score library. Try a two-octave C major scale with just the right hand. You can also upload `.musicxml`, `.xml` or `.mxl`.
-2. **Choose a hand profile and solver**. Settings offers S, M and L. Start with the sequence model. Drag the strength slider and release it to recompute, or switch to the lightweight TCN, Lumikey or Classic.
-3. **Inspect, chunk & refine** in paginated or horizontal-scroll layout; jump between warnings with `<` `>`; open the Chunk/Cue editor to adjust barline splits or performance cues; click a note while stopped to pin a finger and re-solve locally.
-4. **Practice**. Step through with `←` and `→`, audition the current step or loop the current measure. Select Waiting Mode and press Play to advance as you play. Key monitoring in Waiting Mode is optional. Enter Focus view to expand the score. Hide the finger numbers to test your recall. Press `Esc` to exit.
-   - On desktop, toggle the computer-key labels. The white keys use `Z–M` and `Q–I`. Use `[` and `]` to transpose by octaves. Click the zoom percentage to restore automatic sizing.
-   - On iPad, enlarge the keys, pan horizontally and play chords with several fingers. Try one hand at a time for wide passages.
-5. **Back up & export** via **Practice Backup** (JSON export/merge) or download as `.musicxml` / `.mxl` with standard `<fingering>` tags written back losslessly.
+```bash
+# Recommended: lightweight ONNX fingering runtime (~30 MB, no PyTorch, CPU & macOS CoreML)
+python3 -m venv .venv-fingering
+.venv-fingering/bin/pip install -r server/requirements-service-lite.txt
 
-## Architecture
-
-```mermaid
-flowchart LR
-  A[".musicxml / .mxl"] --> B["Main thread<br/>Score Document"]
-  B --> C["fingering.worker<br/>Local BiLSTM + CRF + constrained search"]
-  B --> I["chunking.worker<br/>Symbolic chunks + clusters"]
-  C --> D["Hand Position / Transition Cue<br/>risks & change hints"]
-  D --> E["OSMD rendering<br/>+ 88-key visualization"]
-  I --> E
-  E --> F["Anchor / chunk editing<br/>local re-solve"]
-  F --> C
-  E --> J["Free Studio / Guided Session<br/>MIDI attribution + Acoustic Profile"]
-  J --> K["IndexedDB persistence<br/>+ JSON union backup"]
-  E --> G["Lossless fingering write-back"]
-  G --> H[".musicxml / .mxl"]
+# Optional: MuJoCo 3D physical hand server (requires Python 3.12)
+python3.12 -m venv .venv-physics
+.venv-physics/bin/pip install -r services/hand_physics/requirements.txt
 ```
 
-| Layer | Choice |
+To enable PyTorch fallback or local ONNX export, install `server/requirements-service.txt` instead of `requirements-service-lite.txt`.
+
+3. Start everything with one command. On first launch, missing weights download automatically from GitHub Releases into `models/local-service/onnx/`. Press `Ctrl+C` to stop all processes cleanly:
+
+```bash
+# Development mode (default https://localhost:5173)
+./scripts/start.sh
+# or npm start
+
+# Production preview mode (default https://localhost:4173; builds dist/ if missing)
+./scripts/start.sh --mode preview
+# or npm run start:preview
+```
+
+Common flags (run `./scripts/start.sh --help` for the full list):
+
+```bash
+./scripts/start.sh --no-physics      # Frontend + on-demand ONNX fingering only
+./scripts/start.sh --frontend-only   # Frontend only (skip local Python)
+./scripts/start.sh --auto-port       # Pick free ports automatically on conflict
+./scripts/start.sh --check           # Verify runtimes, weights, and ports without starting
+```
+
+Service layout and proxy routes:
+
+| Component | Default address / lifecycle | Vite same-origin route | Notes |
+| --- | --- | --- | --- |
+| Frontend & score library | `https://0.0.0.0:5173` (`4173` in preview) | `/api/scores` | Required; generates a self-signed certificate in `.certs/` on first run |
+| High-accuracy fingering | On-demand one-shot subprocess (zero idle RAM) | `/api/fingering` | Writes disk cache to `uploaded-scores/.fingering-cache` for instant reloads |
+| MuJoCo hand physics | `http://127.0.0.1:8766` | `/api/physics` (HTTP + WebSocket) | Optional; renders continuous 3D translucent hands over the 88-key keyboard |
+
+To render offline high-resolution video from a MuJoCo trajectory JSON (requires local Blender and FFmpeg; see [Blender asset notes](assets/hands/README.md)):
+
+```bash
+.venv-physics/bin/python -m services.hand_physics.cli.export_video --trajectory trajectory.json --output hand_sim.mp4
+```
+
+## Basic usage
+
+1. Open Technique Studies from the welcome screen or score library (a two-octave C major scale is a quick starting point), or upload a `.musicxml`, `.xml`, or `.mxl` file.
+2. Open Settings to pick hand span (`S`, `M`, or `L`) and fingering style; drag the model influence slider and release to recompute if needed.
+3. Switch between horizontal scroll and paginated layout, jump between risk markers with `<` and `>`, and click any note while stopped to pin a finger and locally re-solve.
+4. Step through with `←` and `→`, audition a step, loop the current measure, or enable Waiting Mode to advance as you play. Without a MIDI piano, desktop users can play white keys on `Z-M` and `Q-I` (`[` and `]` shift octaves), and iPad users can zoom the keyboard for multi-touch chords. Use Focus view and Hide fingerings to test recall (`Esc` exits).
+5. Export confirmed fingerings to `.musicxml` or `.mxl` via Download, and use Practice Backup to export or merge progress across devices.
+
+## Development, testing, and deployment
+
+The frontend uses React 19, TypeScript (strict), Tailwind CSS 4, Vite 8, Zustand, OpenSheetMusicDisplay, Three.js, JSZip, and smplr. Optional local backends use ONNX Runtime (or PyTorch fallback) and FastAPI + MuJoCo + OSQP.
+
+### Commands
+
+| Command | Purpose |
 | --- | --- |
-| UI | React 19 + TypeScript (strict) + Tailwind CSS 4 |
-| Build | Vite 8 (Rolldown) + Web Workers (`fingering.worker` / `chunking.worker`) |
-| Score rendering | [OpenSheetMusicDisplay](https://opensheetmusicdisplay.org/) + zero-reflow SVG scaffolding / EHS overlays |
-| State & history | Zustand (`useStudioStore` / `useGuidedSessionStore`, undo/redo) |
-| Persistence | IndexedDB (`indexedDbStorage`) + cross-device JSON union replay merge (`backupMerge`) |
-| Container I/O | JSZip (with the `STORE` mimetype rule for `.mxl`) |
-| Audio | Web Audio API + [smplr](https://github.com/danigb/smplr) samples, with a built-in harmonic synth fallback |
-| Input | Web MIDI API (hot-plug, port selection) + virtual 88-key / QWERTY fallback + piano command-key router |
-| Tests | Vitest, jsdom, Chromium and WebKit practice checks |
+| `npm start` / `npm run start:preview` | Launch frontend and local Python backends via `scripts/start.sh` |
+| `npm run dev` / `npm run build` / `npm run preview` | Run Vite dev server, production build (`dist/`), or preview server |
+| `npm run typecheck` | Run `tsc --noEmit` |
+| `npm test` | Run Vitest unit tests and [`test-corpus/`](test-corpus/) regression checks |
+| `npx vitest run --coverage` | Generate test coverage under `coverage/` |
+| `npm run benchmark:fingering` | Benchmark local inference and local edits on the included "Wuchang" score |
+| `npm run dataset:fingering` | Rebuild the public training dataset (see [training data notes](docs/fingering/training-data.md)) |
+| `npm run musescore:import` | Run the MuseScore 4 to MusicXML CLI (`bin/musescore-import.mjs`) |
+| `.venv-physics/bin/pytest services/hand_physics/tests -v` | Run the headless MuJoCo physics acceptance suite |
 
-## Project structure
+### Repository layout
 
 ```text
-bin/
-└── musescore-import.mjs # MuseScore 4 import CLI entrypoint
 src/
-├── domain/              # Domain model and pure data contracts (NoteEvent / OnsetSlice / PracticeStep ...)
-├── musicxml/            # Parsing, lossless write-back, repair write-back, .mxl container I/O
-├── solver/              # Dynamic programming, A*, beam search, repeated patterns, movement costs, local edits and repair
-├── prior/               # Local sequence model, TCN, Lumikey, weight loading and validation
-├── chunking/            # Symbolic chunk static analyzer, motor overlay, manual split/merge overrides
-├── guided/              # Guided Session engine (Motor-FSRS, scheduler, acoustic profile, EHS, fading scaffolding, command keys)
-├── coach/               # Closed-world External-Focus Coach (local templates, structured payload, verifier & BYOK adapters)
-├── workers/             # fingering.worker & chunking.worker entrypoints and typed RPC
-├── audio/               # Piano engine, metronome, playback / clock-anchor / waiting / A-B loop scheduler
-├── midi/                # Web MIDI hot-plug, port selection, virtual input, ring buffer & session capture
-├── persistence/         # IndexedDB storage, draft remapping, multi-device JSON union backup merge
-├── store/               # Zustand stores (Studio / Guided Session), undo/redo, diffing
-├── hooks/               # Persistence, score lifecycle, chunking, Guided Session & coach hooks
-├── components/          # ScoreViewer / UnifiedPiano88 / GuidedSessionLaunchCard / PracticeSettingsModal ...
-├── practice/            # Waiting-mode state machine, practice-step projection and analytics
-└── musescore/           # MuseScore 4 SVG/MIDI parsing, alignment and MusicXML 4.0 builder
-scripts/                 # Browser regression checks and fingering/ training and evaluation scripts
-tests/                   # Vitest suites and test-corpus regression gates
-docs/                    # ADRs, design plans, screenshots and deployment notes
-test-corpus/             # Regression samples 01–05 (including “Wuchang”) and ms4-fixtures
+├── domain/        # Core data contracts (NoteEvent, OnsetSlice, PracticeStep)
+├── musicxml/      # MusicXML / MXL parsing, lossless write-back, and score repair
+├── solver/        # Constrained search, movement costs, repeated runs, and local edits
+├── prior/         # Local service client and bundled browser priors (sequence, temporal, lumikey)
+├── chunking/      # Symbolic chunking, passage clustering, and manual split/merge overrides
+├── guided/        # Guided Session scheduling, fading scaffolding, EHS overlay, and acoustic profile
+├── coach/         # External-focus coach (offline templates and optional BYOK adapters)
+├── handSim/       # Read-only Key Contact protocol, streaming client, and Three.js hand overlay
+├── audio/ midi/   # Piano audio engine, metronome, Web MIDI, and virtual keyboard input
+├── persistence/   # IndexedDB storage and cross-device JSON union merge
+├── workers/       # fingering.worker and chunking.worker
+├── components/    # Score viewer, 88-key keyboard, Guided Session, and settings UI
+└── musescore/     # MuseScore 4 SVG/MIDI parsing, alignment, and MusicXML builder
+server/            # Vite middleware (/api/scores, /api/fingering, /api/physics) and inference script
+services/          # hand_physics (MuJoCo physics backend, IK planner, and Blender video exporter)
+scripts/           # Launchers (start.sh, start-mac-mini.sh), browser checks, and training scripts
+tests/             # Vitest suites and performance budget gates
+test-corpus/       # Regression scores and fixtures
+docs/              # ADRs, model evaluations, hand simulation data, and deployment notes
 ```
 
-## Scripts
+### Static deployment and CI
 
-| Command | Description |
-| --- | --- |
-| `npm run dev` | Start the Vite dev server (default <https://localhost:5173>) |
-| `npm run build` | Production build into `dist/` |
-| `npm run preview` | Preview the production build (default <https://localhost:4173>) |
-| `npm run typecheck` | `tsc --noEmit` type check |
-| `npm run dataset:fingering` | [Rebuild the dataset](docs/fingering/training-data.md#重建训练集) with Python 3.11+ and [python-ly](scripts/fingering/requirements-data.txt). Append `-- --offline` for cached sources or `-- --verify` to check the exports |
-| `npm run benchmark:fingering` | Time local prediction, repeated solves and edits on the included Wuchang score |
-| `npm test` | Run all Vitest suites |
-| `npm run musescore:import` | Run the MuseScore 4 to MusicXML CLI (`bin/musescore-import.mjs`) |
-| `npx vitest run --coverage` | Generate the coverage report (`coverage/`) |
-
-## Tests and regression gates
-
-The regression corpus lives in [`test-corpus/`](test-corpus/) and enforces the acceptance rules from [SPEC.md](SPEC.md) §7:
-
-- hard constraints: existing anchors honored (when physically possible), no fingering on tie continuations, no illegal same-hand duplicate fingers;
-- The 73-measure “Wuchang” score has 1,290 note events, including 1,224 attacks that need fingering. The classic solver has a 200 ms full-score budget. Classic, the loaded sequence model and the loaded TCN have a 20 ms local edit budget.
-- export compatibility: written-back `.musicxml` / `.mxl` files load in OSMD and piano.cishoon.top, preserving `<lyric>`, `<direction>`, `<slur>` and original fingering nodes;
-- practice & guided behavior: metronome/count-in, proportional tempo scaling, Web MIDI parsing, waiting-mode state machine, A-B looping, symbolic chunking, Motor-FSRS, acoustic profiling, EHS overlay and fading scaffolding all have dedicated suites.
-- Run `npm test` locally to measure the original timing budgets. V8 coverage collection affects timings. Run `PERF_BUDGET_SCALE=3 npm test -- --coverage` separately to reproduce the default CI multiplier.
-
-Run browser checks against the dev or preview server. Set `CHROME_PATH` for a custom Chrome binary and `STUDIO_URL` for a custom server URL.
-
-- `node scripts/check-practice-browser.mjs` checks chord input, technique studies, zoom, repeated pitches and model switching. With Playwright WebKit installed, also run `BROWSER=webkit node scripts/check-practice-browser.mjs`.
-
-- **M1 check** (against `npm run dev`, default `https://localhost:5173/`): `node scripts/check-m1-browser.mjs` — verifies Waiting Mode with simulated MIDI, cached `.mxl` reload, repair undo/redo, and both backup modes.
-- **M2–M5 Guided Session check** (recommended against `npm run build && npm run preview`, default `https://localhost:4173/`): `node scripts/check-m2-m5-browser.mjs` — verifies symbolic chunking, split/merge persistence, launch card, `A0+A#0` pause/resume, L2/L3 zero-reflow scaffolding, `B0` peek, Micro-Rest, 5-dim Acoustic Profile, BYOK Coach (zero secret/timestamp leak) and EHS overlay.
-- **Multi-viewport layout check** (against `npm run dev`, default `https://localhost:5173/`): `node scripts/check-score-layout-browser.mjs` — verifies horizontal-scroll and paginated layouts, chunk editor modal and non-overlap invariants across desktop (`2560×1320`, `1920×950`, `1440×900`) and iPad viewports.
-
-## Deployment
-
-Serve `dist/` from a static host. Built-in weights load on demand. Use `VITE_BUNDLE_PRIOR=0 npm run build` to omit them from the build. Plain static hosting does not provide the score library endpoint, though the app still attempts the same-origin request when uploading.
-
-- `ci.yml` runs typecheck, tests and the production build on Node 22/24.
-- `deploy-edgeone.yml` publishes `dist/` to EdgeOne Pages on tags or manual dispatch; configure the `EDGEONE_PAGES_API_TOKEN` secret and, optionally, the `EDGEONE_PROJECT_NAME` repository variable.
-- Step-by-step EdgeOne Pages instructions, anonymous previews and project claiming are in [docs/deployment-edgeone.md](docs/deployment-edgeone.md).
+Host `dist/` on any static server to run the frontend with on-demand browser weights; build with `VITE_BUNDLE_PRIOR=0 npm run build` to exclude bundled model binaries. GitHub Actions (`.github/workflows/ci.yml`) runs typecheck, tests, and build verification on Node 22 and 24 in parallel with the Python 3.12 + MuJoCo acceptance suite. EdgeOne Pages deployment instructions are in [docs/deployment-edgeone.md](docs/deployment-edgeone.md).
 
 ## Documentation
 
 | Document | Content |
 | --- | --- |
-| [SPEC.md](SPEC.md) | Product scope, data contracts, algorithms and acceptance gates |
-| [GLOSSARY.md](GLOSSARY.md) | Domain glossary (Chinese/English) |
-| [ADR-0001](docs/adr/0001-dual-hand-88key-timeline-studio.md) | Dual-hand 88-key timeline studio |
-| [ADR-0002](docs/adr/0002-interactive-practice-midi-waiting-loop.md) | Interactive practice (metronome / MIDI / waiting mode / A-B loop) |
-| [Fingering and practice](docs/practice-and-fingering.md) | Local model, data provenance, benchmarks and reproduction steps |
-| [Historical proposal](docs/chord-and-scale-fingering-plan.md) | Early chord and scale work |
-| [docs/octave-span-and-score-repair-plan.md](docs/octave-span-and-score-repair-plan.md) | Octave span and score repair plan |
-| [docs/musescore-import-phase0.md](docs/musescore-import-phase0.md) | MuseScore 4 import notes |
-| [test-corpus/README.md](test-corpus/README.md) | Regression samples and expected results |
+| [SPEC.md](SPEC.md) | Product scope, data contracts, algorithms, and acceptance gates |
+| [GLOSSARY.md](GLOSSARY.md) | Bilingual domain glossary (Chinese / English) |
+| [Fingering models, training, and evaluation](docs/practice-and-fingering.md) | Step-practice design, bundled model architecture, holdout benchmarks, and reproduction steps |
+| [Hand simulation and regression data](docs/fingering/README.md) | MuJoCo physics planning, Three.js top-down overlay, and full-score regression results |
+| [Training data provenance](docs/fingering/training-data.md) | Public corpus licenses, source breakdown, deduplication, and dataset rebuild steps |
+| [ADR-0001](docs/adr/0001-dual-hand-88key-timeline-studio.md) / [ADR-0002](docs/adr/0002-interactive-practice-midi-waiting-loop.md) / [ADR-0006](docs/adr/0006-mujoco-backend-and-blender-hand-assets.md) | Architecture decisions for the 88-key studio, interactive practice, and MuJoCo / Blender single-source hand assets |
+| [MuseScore import notes](docs/musescore-import-phase0.md) | MuseScore 4 SVG and MIDI to MusicXML conversion details |
+| [Blender asset notes](assets/hands/README.md) | Single-source standard `M` hand asset pipeline and offline video rendering |
+| [EdgeOne deployment](docs/deployment-edgeone.md) | EdgeOne Pages setup, anonymous previews, and project claiming |
+| [Test corpus](test-corpus/README.md) | Regression samples and expected behavior |
 
-## Browser support and limitations
+## Compatibility and limitations
 
-- Layouts target desktop and roughly 10.1-inch iPads in both orientations. Web MIDI requires support and permission from the browser. The on-screen piano and computer keyboard remain available without it.
-- Targets two-hand piano scores over A0–C8 (88 keys). Three-or-more-staff scores, four-hand piano and non-piano instruments are out of scope.
-- Piano samples are lazily loaded on first playback; if the network is unavailable the engine falls back to Web Audio synthesis. Fingering is unaffected.
-- Fingering suggestions come from a cost model and are meant as practice references; use `S`/`M`/`L` in Settings and note anchors to match your own hands.
+- Layouts target desktop browsers and roughly 10.1-inch iPads in portrait and landscape orientations. Web MIDI requires browser support and permission; the on-screen keyboard and computer keyboard work without it.
+- Supports single-hand and two-hand piano scores across A0-C8 (88 keys). Three-or-more-staff scores, four-hand piano, and non-piano instruments are out of scope.
+- The 3D physical hand overlay simulates a single standard `M` hand geometry and shows a notice when `S` or `L` span is active. Computed fingerings and hand motion are practice references; adjust anchors to fit your own hands.
+- Piano samples load lazily on first playback and fall back to built-in Web Audio synthesis when offline.
 
-## License and Third-Party Notices
+## License and third-party notices
 
-Licensed under the [Apache License 2.0](LICENSE). Copyright 2026 sunstrikes — see [NOTICE](NOTICE).
+Licensed under the [Apache License 2.0](LICENSE). Copyright 2026 sunstrikes; see [NOTICE](NOTICE) for full attributions and dataset terms.
 
-The [default sequence model](docs/practice-and-fingering.md) uses 34,911 printed finger labels from selected Mutopia, RANOTE and PDMX scores after overlap removal. See [training data and comparisons](docs/fingering/training-data.md). The optional [Lumikey model](https://github.com/lumikey/piano-fingering-model) uses separate training data. See [NOTICE](NOTICE) for credits, the PIG dataset and the build flag.
+The bundled browser sequence model trains on 34,911 deduplicated printed finger labels from Mutopia, RANOTE, and PDMX (see [training data provenance](docs/fingering/training-data.md)). Optional local V2.9 ensemble weights download on demand via `scripts/fingering/download_weights.py` and are excluded from the repository and static builds. See [NOTICE](NOTICE) for [Lumikey](https://github.com/lumikey/piano-fingering-model), PIG academic provenance notices, and the `VITE_BUNDLE_PRIOR=0` build flag.
