@@ -7,11 +7,12 @@ import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import * as THREE from "three";
 import { describe, expect, it, vi } from "vitest";
-import { buildHandPostureIndex } from "../src/components/handPostureModel";
+import { buildHandPostureIndex, type HandPosture } from "../src/components/handPostureModel";
 import { UnifiedPiano88 } from "../src/components/UnifiedPiano88";
 import { DEFAULT_HAND_SPAN_PROFILE } from "../src/domain/types";
 import { BackendHandSimulationProvider } from "../src/handSim/backendProvider";
 import { HandSimClient } from "../src/handSim/client";
+import type { HandSimulationProvider, HandSimulationStatus } from "../src/handSim/provider";
 import {
   HAND_SIM_KEY_COUNT,
   HAND_SIM_PROTOCOL_VERSION,
@@ -32,6 +33,7 @@ import {
   createOffscreenCompositeMaterial,
   indexSkeletonBones,
   parseHandManifest,
+  resolveHandOverlayVisibility,
 } from "../src/handSim/ThreeHandOverlay";
 import { parseMusicXml } from "../src/musicxml/parser";
 import { solveFingering } from "../src/solver/solveFingering";
@@ -470,5 +472,167 @@ describe("ThreeHandOverlay math, posing, and backend provider", () => {
       })
     );
     expect(new JSDOM(mHtml).window.document.querySelector('[data-testid="m-hand-profile-notice"]')).toBeNull();
+  });
+
+  it("keeps resolveHandOverlayVisibility visible across validation failures and resting gaps", () => {
+    const activePosture = { isResting: false } as HandPosture;
+    const restingPosture = { isResting: true } as HandPosture;
+
+    expect(resolveHandOverlayVisibility(makeHandState(600), activePosture, false)).toEqual({
+      visible: true,
+      opacity: 1,
+    });
+    expect(
+      resolveHandOverlayVisibility(
+        { ...makeHandState(600), hidden: true, reasons: ["missing-contact"] },
+        activePosture,
+        false
+      )
+    ).toEqual({
+      visible: true,
+      opacity: 1,
+    });
+    expect(
+      resolveHandOverlayVisibility(
+        { ...makeHandState(600), hidden: true, reasons: ["collision-overlap"] },
+        activePosture,
+        false
+      )
+    ).toEqual({
+      visible: true,
+      opacity: 1,
+    });
+    expect(resolveHandOverlayVisibility(makeHandState(600), restingPosture, false)).toEqual({
+      visible: true,
+      opacity: 0.55,
+    });
+    expect(resolveHandOverlayVisibility(makeHandState(600), activePosture, true)).toEqual({
+      visible: true,
+      opacity: 0.35,
+    });
+    expect(resolveHandOverlayVisibility(null, activePosture, false)).toEqual({
+      visible: false,
+      opacity: 0,
+    });
+  });
+
+  it("keeps ThreeHandOverlay canvas mounted and hands visible across hidden toggles, resting gaps, and streaming window misses", async () => {
+    const { scoreDoc, solveResult } = buildTestScore();
+    const zeroDepths = Array.from({ length: HAND_SIM_KEY_COUNT }, () => 0);
+    let currentStatus: HandSimulationStatus = "ready";
+    let currentFrame: HandSimFrame | null = {
+      timeSec: 0.04,
+      hands: {
+        LH: makeHandState(keyXMm(48)),
+        RH: makeHandState(keyXMm(60)),
+      },
+      keyDepthsMm: zeroDepths,
+    };
+    const listeners = new Set<() => void>();
+
+    const controllableProvider: HandSimulationProvider & {
+      subscribe: (cb: () => void) => () => void;
+      emit: () => void;
+    } = {
+      get status() {
+        return currentStatus;
+      },
+      getFrameAt: () => currentFrame,
+      subscribe(cb: () => void) {
+        listeners.add(cb);
+        return () => listeners.delete(cb);
+      },
+      emit() {
+        for (const cb of listeners) cb();
+      },
+    };
+
+    const prevAct = (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT;
+    (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    const renderPiano = async (props: Partial<Parameters<typeof UnifiedPiano88>[0]> = {}) => {
+      await act(async () => {
+        root.render(
+          createElement(UnifiedPiano88, {
+            scoreDoc,
+            solveResult,
+            selectedSliceId: scoreDoc.onsetSlices[0].sliceId,
+            handSpanProfile: DEFAULT_HAND_SPAN_PROFILE,
+            simulationProvider: controllableProvider,
+            ...props,
+          })
+        );
+      });
+    };
+
+    try {
+      // 1. Initial valid frame
+      await renderPiano();
+      const canvas1 = container.querySelector('[data-testid="three-hand-canvas"]');
+      expect(canvas1).not.toBeNull();
+      expect(canvas1?.getAttribute("data-lh-visible")).toBe("true");
+      expect(canvas1?.getAttribute("data-rh-visible")).toBe("true");
+      expect(container.querySelector('[data-testid="hand-overlay-RH"]')?.getAttribute("opacity")).not.toBe("0");
+
+      // 2. Validation failure on RH (hidden=true) keeps the exact same canvas & both hands visible, while preserving status badges
+      currentFrame = {
+        timeSec: 0.08,
+        hands: {
+          LH: makeHandState(keyXMm(48)),
+          RH: { ...makeHandState(keyXMm(60)), hidden: true, reasons: ["missing-contact"] },
+        },
+        keyDepthsMm: zeroDepths,
+      };
+      await act(async () => {
+        controllableProvider.emit();
+      });
+      await renderPiano();
+      expect(container.querySelector('[data-testid="three-hand-canvas"]')).toBe(canvas1);
+      expect(canvas1?.getAttribute("data-lh-visible")).toBe("true");
+      expect(canvas1?.getAttribute("data-rh-visible")).toBe("true");
+      expect(container.querySelector('[data-testid="hand-overlay-RH"]')?.getAttribute("opacity")).not.toBe("0");
+      expect(container.querySelector('[data-testid="simulation-unavailable"]')?.textContent).toContain("右手仅示目标");
+      expect(container.querySelector('[data-contact="60"]')?.getAttribute("data-target-only")).toBe("true");
+
+      // 3. Transient streaming window miss (getFrameAt returns null while status is ready/loading) keeps the exact same canvas mounted
+      currentFrame = null;
+      currentStatus = "loading";
+      await renderPiano({ playbackFrame: { scoreSec: 1.05, totalDurationSec: 2.0, state: "playing" } });
+      expect(container.querySelector('[data-testid="three-hand-canvas"]')).toBe(canvas1);
+      expect(canvas1?.getAttribute("data-lh-visible")).toBe("true");
+      expect(canvas1?.getAttribute("data-rh-visible")).toBe("true");
+
+      // 4. Resting state far past score end keeps hands visible
+      currentStatus = "ready";
+      currentFrame = {
+        timeSec: 10.0,
+        hands: { LH: makeHandState(keyXMm(48)), RH: makeHandState(keyXMm(60)) },
+        keyDepthsMm: zeroDepths,
+      };
+      await renderPiano({ playbackFrame: { scoreSec: 10.0, totalDurationSec: 2.0, state: "playing" } });
+      expect(container.querySelector('[data-testid="three-hand-canvas"]')).toBe(canvas1);
+      expect(canvas1?.getAttribute("data-lh-visible")).toBe("true");
+      expect(canvas1?.getAttribute("data-rh-visible")).toBe("true");
+
+      // 5. Scaffolding hide still unmounts 3D canvas cleanly
+      await renderPiano({ scaffoldingHideTargets: true });
+      expect(container.querySelector('[data-testid="three-hand-canvas"]')).toBeNull();
+
+      // 6. Offline status="unavailable" keeps 3D canvas unmounted cleanly
+      currentStatus = "unavailable";
+      currentFrame = null;
+      await renderPiano({ scaffoldingHideTargets: false });
+      expect(container.querySelector('[data-testid="three-hand-canvas"]')).toBeNull();
+
+      await act(async () => {
+        root.unmount();
+      });
+    } finally {
+      container.remove();
+      (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = prevAct;
+    }
   });
 });

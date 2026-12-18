@@ -652,13 +652,236 @@ class DualHandMotionPlanner:
             qs.append(q)
         return replace(seg, q_hover=qs[0], q_ready=qs[1], q_contact=qs[2], q_press=qs[3])
 
+    def _solve_layered_posture_pack(
+        self,
+        hand: Hand,
+        notes: list[tuple[int, int]],
+        *,
+        target_z: float,
+        target_y_bias: float,
+        is_over: bool,
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        """Solve a Z-layered IK pack (over-hand or under-hand) for crossed dual-hand passages."""
+        _, ready_t, contact_t, press_t, has_b = self.ik_solver.build_targets(hand, notes)
+        rig_h = self.rig_index.hands[hand]
+        sign = 1.0 if hand == "LH" else -1.0
+        est_x = float(np.mean([key_x_mm(m) / 1000.0 - sign * _FINGER_REST_X_OFFSET_M[f] for f, m in notes]))
+        est_y = max(0.165, min(0.285, (0.210 if has_b else 0.252) + target_y_bias))
+        lw = np.clip(np.array([est_x, est_y, target_z], dtype=float), rig_h.q_lo[0:3], rig_h.q_hi[0:3])
+
+        q_contact = self.ik_solver.solve_ik(
+            hand,
+            notes,
+            contact_t,
+            has_black=has_b,
+            lock_wrist=lw,
+            lock_wrist_xy_weight=12.0,
+            lock_wrist_z_weight=240.0,
+        )
+        q_press = self.ik_solver.solve_ik(
+            hand,
+            notes,
+            press_t,
+            q_init=q_contact,
+            has_black=has_b,
+            lock_wrist=np.array([q_contact[0], q_contact[1], target_z], dtype=float),
+            lock_wrist_xy_weight=80.0,
+            lock_wrist_z_weight=180.0,
+        )
+        q_ready = self.ik_solver.solve_ik(
+            hand,
+            notes,
+            ready_t,
+            q_init=q_press,
+            has_black=has_b,
+            lock_wrist=np.array(
+                [q_press[0], q_press[1], q_press[2] + (0.008 if is_over else 0.002)],
+                dtype=float,
+            ),
+            lock_wrist_xy_weight=600.0,
+            lock_wrist_z_weight=180.0,
+        )
+        q_hover = q_press.copy()
+        if is_over:
+            q_hover[2] = min(float(rig_h.q_hi[2]), max(float(q_press[2]) + 0.026, 0.138))
+            for f in range(1, 6):
+                sl = self._finger_slice(f)
+                if f == 1:
+                    q_hover[8] = -0.30
+                    q_hover[9] = -0.35
+                else:
+                    q_hover[sl.start + 1] = -0.45
+                    q_hover[sl.start + 2] = 0.55
+                    q_hover[sl.start + 3] = 0.28
+        else:
+            q_hover[2] = min(float(rig_h.q_hi[2]), max(float(q_press[2]) + 0.014, 0.058))
+            for f, _ in notes:
+                sl = self._finger_slice(f)
+                if f == 1:
+                    q_hover[9] = max(float(rig_h.q_lo[9]), float(q_press[9]) - 0.30)
+                else:
+                    q_hover[sl.start + 1] = max(float(rig_h.q_lo[sl.start + 1]), float(q_press[sl.start + 1]) - 0.30)
+        return q_hover, q_ready, q_contact, q_press
+
+    @classmethod
+    def _high_clear_pose(
+        cls,
+        rig,
+        base_q: np.ndarray,
+        *,
+        z_target: float = 0.148,
+        shift_x: float = 0.0,
+    ) -> np.ndarray:
+        """Build a retracted clearance pose above keys with optional lateral shift."""
+        q = base_q.copy()
+        q[0] = float(np.clip(q[0] + shift_x, rig.q_lo[0], rig.q_hi[0]))
+        q[2] = min(float(rig.q_hi[2]), max(float(q[2]) + 0.015, z_target))
+        q[8] = -0.35
+        q[9] = -0.45
+        for f in range(2, 6):
+            sl = cls._finger_slice(f)
+            q[sl.start + 1] = -0.48
+            q[sl.start + 2] = 0.55
+            q[sl.start + 3] = 0.28
+        return q
+
     def _apply_interhand_separation(self) -> None:
-        """Re-solve wrist priors if overlapping LH/RH segments crowd each other near the same octave."""
+        """Apply Z-axis layering for crossed hands, cross-hand handoff clearance, and lateral separation for close side-by-side pairs."""
+        self._cross_over_segs: dict[Hand, set[int]] = {"LH": set(), "RH": set()}
+        self._cross_under_segs: dict[Hand, set[int]] = {"LH": set(), "RH": set()}
+        self._cross_retreat_segs: dict[Hand, set[int]] = {"LH": set(), "RH": set()}
+        self._cross_handoff_enter_segs: dict[Hand, set[int]] = {"LH": set(), "RH": set()}
+        self._cross_flight_gaps: dict[Hand, set[int]] = {"LH": set(), "RH": set()}
+        self._cross_under_retreat_sign: dict[Hand, float] = {"LH": -1.0, "RH": -1.0}
+
         lh_segs = self.segments["LH"]
         rh_segs = self.segments["RH"]
         if not lh_segs or not rh_segs:
+            self._apply_posture_refinements()
             return
 
+        over_lh: set[int] = set()
+        under_rh: set[int] = set()
+        over_rh: set[int] = set()
+        under_lh: set[int] = set()
+        normal_close_pairs: list[tuple[int, int]] = []
+
+        # 1. Partition strictly overlapping LH/RH segments into crossed (Z-layered) vs side-by-side close pairs.
+        for idx_l, sl in enumerate(lh_segs):
+            lh_mean_x = float(np.mean([key_x_mm(m) / 1000.0 for _, m in sl.notes]))
+            for idx_r, sr in enumerate(rh_segs):
+                if sl.end_sec <= sr.start_sec + 1e-6 or sr.end_sec <= sl.start_sec + 1e-6:
+                    continue
+                rh_mean_x = float(np.mean([key_x_mm(m) / 1000.0 for _, m in sr.notes]))
+                wrist_gap = float(sr.q_press[0] - sl.q_press[0])
+                if lh_mean_x >= rh_mean_x - 0.005 or wrist_gap < 0.030:
+                    if lh_mean_x >= rh_mean_x:
+                        over_lh.add(idx_l)
+                        under_rh.add(idx_r)
+                    else:
+                        over_rh.add(idx_r)
+                        under_lh.add(idx_l)
+                elif wrist_gap < 0.210:
+                    normal_close_pairs.append((idx_l, idx_r))
+
+        # 2. Include immediately adjacent cross-over arrivals/departures (e.g. RH ends right as LH crosses over).
+        for idx_l, sl in enumerate(lh_segs):
+            lh_mean_x = float(np.mean([key_x_mm(m) / 1000.0 for _, m in sl.notes]))
+            for idx_r, sr in enumerate(rh_segs):
+                gap_lr = max(sr.start_sec - sl.end_sec, sl.start_sec - sr.end_sec)
+                if -1e-6 <= gap_lr <= 0.06:
+                    rh_mean_x = float(np.mean([key_x_mm(m) / 1000.0 for _, m in sr.notes]))
+                    if lh_mean_x > rh_mean_x + 0.015:
+                        over_lh.add(idx_l)
+                        under_rh.add(idx_r)
+
+        # 3. Mark high-arc gap flights entering/leaving crossed segments and keep the opposite hand lowered underneath.
+        for hand, other, over_set, under_set in (
+            ("LH", "RH", over_lh, under_rh),
+            ("RH", "LH", over_rh, under_lh),
+        ):
+            segs_h = self.segments[hand]
+            segs_o = self.segments[other]
+            for i in range(len(segs_h) - 1):
+                if i in over_set or (i + 1) in over_set:
+                    self._cross_flight_gaps[hand].add(i)
+                    t0, t1 = segs_h[i].end_sec, segs_h[i + 1].start_sec
+                    for j, oseg in enumerate(segs_o):
+                        if oseg.end_sec > t0 - 0.03 and oseg.start_sec < t1 + 0.03:
+                            under_set.add(j)
+
+        # 4. Detect cross-hand same-key or near-key handoffs (excluding already Z-layered over-hand segments).
+        over_by_hand: dict[Hand, set[int]] = {"LH": over_lh, "RH": over_rh}
+        for hand, other in (("LH", "RH"), ("RH", "LH")):
+            segs_h = self.segments[hand]
+            segs_o = self.segments[other]
+            for i, seg in enumerate(segs_h):
+                if i in over_by_hand[hand]:
+                    continue
+                seg_midis = {m for _, m in seg.notes}
+                seg_x = float(seg.q_press[0])
+                for j, oseg in enumerate(segs_o):
+                    if j in over_by_hand[other]:
+                        continue
+                    if abs(oseg.start_sec - seg.end_sec) <= 0.035:
+                        omidis = {m for _, m in oseg.notes}
+                        if (seg_midis & omidis) or abs(float(oseg.q_press[0]) - seg_x) < 0.085:
+                            self._cross_retreat_segs[hand].add(i)
+                            self._cross_handoff_enter_segs[other].add(j)
+                            if other == "RH":
+                                under_rh.add(j)
+                            else:
+                                under_lh.add(j)
+
+        # 5. Re-solve each crossed segment once with deterministic upper/lower Z separation (no compounding overwrites).
+        for idx_l in over_lh:
+            sl = lh_segs[idx_l]
+            has_thumb = any(f == 1 for f, _ in sl.notes)
+            qh, qr, qc, qp = self._solve_layered_posture_pack(
+                "LH",
+                list(sl.notes),
+                target_z=0.112 if has_thumb else 0.102,
+                target_y_bias=-0.040 if has_thumb else -0.030,
+                is_over=True,
+            )
+            lh_segs[idx_l] = self._tuck_inactive_thumb(replace(sl, q_hover=qh, q_ready=qr, q_contact=qc, q_press=qp))
+            self._cross_over_segs["LH"].add(idx_l)
+        for idx_r in under_rh:
+            sr = rh_segs[idx_r]
+            qh, qr, qc, qp = self._solve_layered_posture_pack(
+                "RH",
+                list(sr.notes),
+                target_z=0.045,
+                target_y_bias=0.008,
+                is_over=False,
+            )
+            rh_segs[idx_r] = self._tuck_inactive_thumb(replace(sr, q_hover=qh, q_ready=qr, q_contact=qc, q_press=qp))
+            self._cross_under_segs["RH"].add(idx_r)
+        for idx_r in over_rh - under_rh:
+            sr = rh_segs[idx_r]
+            has_thumb = any(f == 1 for f, _ in sr.notes)
+            qh, qr, qc, qp = self._solve_layered_posture_pack(
+                "RH",
+                list(sr.notes),
+                target_z=0.112 if has_thumb else 0.102,
+                target_y_bias=-0.040 if has_thumb else -0.030,
+                is_over=True,
+            )
+            rh_segs[idx_r] = self._tuck_inactive_thumb(replace(sr, q_hover=qh, q_ready=qr, q_contact=qc, q_press=qp))
+            self._cross_over_segs["RH"].add(idx_r)
+        for idx_l in under_lh - over_lh:
+            sl = lh_segs[idx_l]
+            qh, qr, qc, qp = self._solve_layered_posture_pack(
+                "LH",
+                list(sl.notes),
+                target_z=0.045,
+                target_y_bias=0.008,
+                is_over=False,
+            )
+            lh_segs[idx_l] = self._tuck_inactive_thumb(replace(sl, q_hover=qh, q_ready=qr, q_contact=qc, q_press=qp))
+            self._cross_under_segs["LH"].add(idx_l)
+
+        # 6. Apply standard side-by-side lateral clearance ONLY for non-crossed close pairs.
         model = self.ik_solver.model
         d_fk = self.ik_solver.d_ik
         lh_rig = self.rig_index.hands["LH"]
@@ -674,66 +897,54 @@ class DualHandMotionPlanner:
             if (gid := mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_GEOM, nm)) >= 0
         ]
 
-        for idx_l, sl in enumerate(lh_segs):
-            for idx_r, sr in enumerate(rh_segs):
-                if sl.end_sec <= sr.start_sec or sr.end_sec <= sl.start_sec:
-                    continue
-                if sr.q_press[0] - sl.q_press[0] >= 0.210:
-                    continue
-                sl = self._tuck_inactive_thumb(sl)
-                sr = self._tuck_inactive_thumb(sr)
-                lh_segs[idx_l] = sl
-                rh_segs[idx_r] = sr
-                lh_has_thumb = any(f == 1 for f, _ in sl.notes)
-                rh_has_thumb = any(f == 1 for f, _ in sr.notes)
-                req_gap = 0.126 if (lh_has_thumb and rh_has_thumb) else (0.112 if (lh_has_thumb or rh_has_thumb) else 0.104)
-                # Verify real MuJoCo thumb collider clearance when wrists are near (< 0.21 m).
-                d_fk.qpos[lh_rig.qpos_idx] = sl.q_press
-                d_fk.qpos[rh_rig.qpos_idx] = sr.q_press
-                mujoco.mj_kinematics(model, d_fk)
-                if lh_t_geoms and rh_t_geoms:
-                    overlap_x = 0.0
-                    for g_l in lh_t_geoms:
-                        pl_g = d_fk.geom_xpos[g_l]
-                        for g_r in rh_t_geoms:
-                            pr_g = d_fk.geom_xpos[g_r]
-                            if abs(float(pl_g[1] - pr_g[1])) < 0.048 and abs(float(pl_g[2] - pr_g[2])) < 0.036:
-                                deficit = float(pl_g[0] - pr_g[0]) + 0.024
-                                if deficit > overlap_x:
-                                    overlap_x = deficit
-                    if overlap_x > 0.0:
-                        req_gap = max(req_gap, float(sr.q_press[0] - sl.q_press[0]) + overlap_x)
-                if sr.q_press[0] - sl.q_press[0] >= req_gap:
-                    continue
-                mid_x = 0.5 * (float(sl.q_press[0]) + float(sr.q_press[0]))
-                lh_prior = sl.q_press[0:3].copy()
-                rh_prior = sr.q_press[0:3].copy()
+        for idx_l, idx_r in normal_close_pairs:
+            if idx_l in over_lh or idx_r in over_rh:
+                continue
+            sl = self._tuck_inactive_thumb(lh_segs[idx_l])
+            sr = self._tuck_inactive_thumb(rh_segs[idx_r])
+            lh_segs[idx_l] = sl
+            rh_segs[idx_r] = sr
+            lh_has_thumb = any(f == 1 for f, _ in sl.notes)
+            rh_has_thumb = any(f == 1 for f, _ in sr.notes)
+            req_gap = 0.126 if (lh_has_thumb and rh_has_thumb) else (0.112 if (lh_has_thumb or rh_has_thumb) else 0.104)
+            d_fk.qpos[lh_rig.qpos_idx] = sl.q_press
+            d_fk.qpos[rh_rig.qpos_idx] = sr.q_press
+            mujoco.mj_kinematics(model, d_fk)
+            if lh_t_geoms and rh_t_geoms:
+                overlap_x = 0.0
+                for g_l in lh_t_geoms:
+                    pl_g = d_fk.geom_xpos[g_l]
+                    for g_r in rh_t_geoms:
+                        pr_g = d_fk.geom_xpos[g_r]
+                        if abs(float(pl_g[1] - pr_g[1])) < 0.048 and abs(float(pl_g[2] - pr_g[2])) < 0.036:
+                            deficit = float(pl_g[0] - pr_g[0]) + 0.024
+                            if deficit > overlap_x:
+                                overlap_x = deficit
+                if overlap_x > 0.0:
+                    req_gap = max(req_gap, float(sr.q_press[0] - sl.q_press[0]) + overlap_x)
+            if sr.q_press[0] - sl.q_press[0] >= req_gap:
+                continue
+            mid_x = 0.5 * (float(sl.q_press[0]) + float(sr.q_press[0]))
+            lh_prior = sl.q_press[0:3].copy()
+            rh_prior = sr.q_press[0:3].copy()
+            if idx_l not in under_lh and idx_r in under_rh:
+                lh_prior[0] = min(lh_prior[0], float(sr.q_press[0]) - req_gap)
+            elif idx_r not in under_rh and idx_l in under_lh:
+                rh_prior[0] = max(rh_prior[0], float(sl.q_press[0]) + req_gap)
+            else:
                 lh_prior[0] = min(lh_prior[0], mid_x - 0.5 * req_gap)
                 rh_prior[0] = max(rh_prior[0], mid_x + 0.5 * req_gap)
 
+            if idx_l not in under_lh:
                 q_lh = self.ik_solver.get_posture_pack("LH", list(sl.notes), wrist_prior=lh_prior)
+                lh_segs[idx_l] = self._tuck_inactive_thumb(
+                    replace(sl, q_hover=q_lh[0], q_ready=q_lh[1], q_contact=q_lh[2], q_press=q_lh[3])
+                )
+            if idx_r not in under_rh:
                 q_rh = self.ik_solver.get_posture_pack("RH", list(sr.notes), wrist_prior=rh_prior)
-                sl_new = self._tuck_inactive_thumb(
-                    replace(
-                        sl,
-                        q_hover=q_lh[0],
-                        q_ready=q_lh[1],
-                        q_contact=q_lh[2],
-                        q_press=q_lh[3],
-                    )
+                rh_segs[idx_r] = self._tuck_inactive_thumb(
+                    replace(sr, q_hover=q_rh[0], q_ready=q_rh[1], q_contact=q_rh[2], q_press=q_rh[3])
                 )
-                sr_new = self._tuck_inactive_thumb(
-                    replace(
-                        sr,
-                        q_hover=q_rh[0],
-                        q_ready=q_rh[1],
-                        q_contact=q_rh[2],
-                        q_press=q_rh[3],
-                    )
-                )
-                lh_segs[idx_l] = sl_new
-                rh_segs[idx_r] = sr_new
-                sl = sl_new
         self._apply_posture_refinements()
 
     def _apply_posture_refinements(self) -> None:
@@ -774,12 +985,25 @@ class DualHandMotionPlanner:
         segs = self.segments[hand]
         if not segs:
             return self.rest_qpos[hand].copy()
+        q: np.ndarray | None = None
         for seg in segs:
             if seg.end_sec > t0 + 1e-6:
-                if seg.start_sec - t0 <= 0.45:
-                    return seg.q_hover.copy()
-                return self.rest_qpos[hand].copy()
-        return self.rest_qpos[hand].copy()
+                q = seg.q_hover.copy() if seg.start_sec - t0 <= 0.45 else self.rest_qpos[hand].copy()
+                break
+        if q is None:
+            return self.rest_qpos[hand].copy()
+        other: Hand = "RH" if hand == "LH" else "LH"
+        seg0 = segs[0]
+        if self.segments[other]:
+            for oseg in self.segments[other]:
+                # Defer laterally only when the opposite hand starts strictly earlier than seg0.
+                if oseg.start_sec < seg0.start_sec - 0.05 and oseg.end_sec > t0:
+                    if abs(float(q[0]) - float(oseg.q_press[0])) < 0.140:
+                        rig_h = self.rig_index.hands[hand]
+                        shift = 0.13 if hand == "RH" else -0.13
+                        z_tgt = 0.060 if 0 in self._cross_under_segs[hand] else 0.140
+                        return self._high_clear_pose(rig_h, q, z_target=z_tgt, shift_x=shift)
+        return q
 
     def _flight_duration(self, prev_seg: HandSegment, seg: HandSegment) -> float:
         wrist_shift = float(np.linalg.norm(seg.q_press[0:2] - prev_seg.q_press[0:2]))
@@ -825,6 +1049,178 @@ class DualHandMotionPlanner:
             q[2] = min(0.115, q[2] + apex_dz)
         return q
 
+    def _in_cross_transition(self, hand: Hand, t: float) -> bool:
+        """Return True during active cross-hand layering flights or handoff retreats/entries."""
+        segs = self.segments[hand]
+        if not segs:
+            return False
+        idx = bisect_right(self._seg_starts[hand], t) - 1
+        if idx < 0:
+            return 0 in self._cross_handoff_enter_segs[hand]
+        seg = segs[idx]
+        if idx in self._cross_retreat_segs[hand] and idx not in self._cross_under_segs[hand] and t >= seg.end_sec - 0.015:
+            return True
+        if idx in self._cross_handoff_enter_segs[hand] and seg.start_sec <= t < seg.start_sec + 0.022:
+            return True
+        if idx + 1 < len(segs) and seg.end_sec <= t < segs[idx + 1].start_sec and idx in self._cross_flight_gaps[hand]:
+            return True
+        if seg.start_sec <= t < seg.end_sec:
+            if (
+                idx + 1 < len(segs)
+                and abs(segs[idx + 1].start_sec - seg.end_sec) < 1e-5
+                and (idx in self._cross_over_segs[hand] or (idx + 1) in self._cross_over_segs[hand])
+                and (seg.end_sec - t) <= 0.015
+            ):
+                return True
+            if (
+                idx > 0
+                and abs(segs[idx - 1].end_sec - seg.start_sec) < 1e-5
+                and ((idx - 1) in self._cross_over_segs[hand] or idx in self._cross_over_segs[hand])
+                and (t - seg.start_sec) < 0.056
+            ):
+                return True
+        if idx in self._cross_under_segs[hand] and idx == len(segs) - 1 and t >= seg.end_sec:
+            return True
+        return False
+
+    def _cross_target_at(self, hand: Hand, t: float) -> tuple[np.ndarray, np.ndarray] | None:
+        """Compute trajectory overrides for cross-hand layering, high-arc flights, and handoffs."""
+        segs = self.segments[hand]
+        if not segs:
+            return None
+        rig_h = self.rig_index.hands[hand]
+        other: Hand = "RH" if hand == "LH" else "LH"
+        idx = bisect_right(self._seg_starts[hand], t) - 1
+        zeros = np.zeros(28, dtype=float)
+
+        if idx < 0:
+            first = segs[0]
+            dt_before = first.start_sec - t
+            if dt_before > 0.015:
+                for oseg in self.segments[other]:
+                    if oseg.start_sec < first.start_sec - 0.05 and oseg.start_sec <= t + 0.05 and oseg.end_sec >= t - 0.01:
+                        if abs(float(first.q_hover[0]) - float(oseg.q_press[0])) < 0.140:
+                            shift = 0.13 if hand == "RH" else -0.13
+                            z_tgt = 0.060 if 0 in self._cross_under_segs[hand] else 0.140
+                            return self._high_clear_pose(rig_h, first.q_hover, z_target=z_tgt, shift_x=shift), zeros
+            if 0 in self._cross_handoff_enter_segs[hand]:
+                shift = 0.035 if hand == "RH" else -0.035
+                return self._high_clear_pose(rig_h, first.q_hover, z_target=0.056, shift_x=shift), zeros
+            return None
+
+        seg = segs[idx]
+        # Under-hand after its last segment stays low and retreats laterally away from the crossed hand.
+        if idx == len(segs) - 1 and t >= seg.end_sec and idx in self._cross_under_segs[hand]:
+            shift = self._cross_under_retreat_sign[hand] * 0.10
+            q_low_ret = self._high_clear_pose(rig_h, seg.q_hover, z_target=0.055, shift_x=shift)
+            q_low_ret[2] = 0.055
+            dt_a = t - seg.end_sec
+            if dt_a < 0.040:
+                a = dt_a / 0.040
+                s, ds = self._smoothstep(a)
+                return (1.0 - s) * seg.q_hover + s * q_low_ret, ((q_low_ret - seg.q_hover) * ds) / 0.040
+            return q_low_ret, zeros
+
+        # Outgoing hand in a cross-hand same-key handoff lifts straight up cleanly before release.
+        if idx in self._cross_retreat_segs[hand] and idx not in self._cross_under_segs[hand]:
+            if seg.start_sec <= t < seg.end_sec and (seg.end_sec - t) <= 0.011:
+                q_hi = self._high_clear_pose(rig_h, seg.q_hover, z_target=0.155)
+                a = (0.011 - (seg.end_sec - t)) / 0.011
+                s, ds = self._smoothstep(a)
+                return (1.0 - s) * seg.q_press + s * q_hi, ((q_hi - seg.q_press) * ds) / 0.011
+            if idx == len(segs) - 1 and t >= seg.end_sec:
+                shift = -0.11 if hand == "LH" else 0.11
+                q_ret = self._high_clear_pose(rig_h, seg.q_hover, z_target=0.155, shift_x=shift)
+                dt_a = t - seg.end_sec
+                if dt_a < 0.025:
+                    a = dt_a / 0.025
+                    s, ds = self._smoothstep(a)
+                    q_up = self._high_clear_pose(rig_h, seg.q_hover, z_target=0.155)
+                    return (1.0 - s) * q_up + s * q_ret, ((q_ret - q_up) * ds) / 0.025
+                return q_ret, zeros
+
+        # Entering hand in a cross-hand same-key handoff pauses briefly while retreating hand clears, then plunges.
+        if idx in self._cross_handoff_enter_segs[hand]:
+            if seg.start_sec <= t < seg.start_sec + 0.018:
+                dt_s = t - seg.start_sec
+                shift = 0.022 if hand == "RH" else -0.022
+                q_wait = self._high_clear_pose(rig_h, seg.q_hover, z_target=0.056, shift_x=shift)
+                if dt_s < 0.005:
+                    return q_wait, zeros
+                a = (dt_s - 0.005) / 0.013
+                s, ds = self._smoothstep(a)
+                return (1.0 - s) * q_wait + s * seg.q_press, ((seg.q_press - q_wait) * ds) / 0.013
+
+        # High-arc gap flight over the active opposite hand with settled pre-drop onto black/white target.
+        if idx + 1 < len(segs) and seg.end_sec <= t < segs[idx + 1].start_sec:
+            if idx in self._cross_flight_gaps[hand]:
+                next_seg = segs[idx + 1]
+                gap = next_seg.start_sec - seg.end_sec
+                dt_a = t - seg.end_sec
+                dt_b = next_seg.start_sec - t
+                q_hi0 = self._high_clear_pose(rig_h, seg.q_hover, z_target=0.152)
+                q_hi1 = self._high_clear_pose(rig_h, next_seg.q_hover, z_target=0.145)
+                lift_sec = min(0.022, 0.14 * gap)
+                pre_drop = min(0.055, 0.32 * gap)
+                if dt_a < lift_sec:
+                    a = dt_a / max(lift_sec, 1e-4)
+                    s, ds = self._smoothstep(a)
+                    q_start = q_hi0 if idx in self._cross_retreat_segs[hand] else seg.q_hover
+                    return (1.0 - s) * q_start + s * q_hi0, ((q_hi0 - q_start) * ds) / max(lift_sec, 1e-4)
+                move_end = max(lift_sec + 0.010, gap - pre_drop)
+                if dt_a < move_end:
+                    dur = move_end - lift_sec
+                    a = min(1.0, (dt_a - lift_sec) / max(dur, 1e-4))
+                    s, ds = self._quintic(a)
+                    q = (1.0 - s) * q_hi0 + s * q_hi1
+                    qd = ((q_hi1 - q_hi0) * ds) / max(dur, 1e-4)
+                    q[2] = min(float(rig_h.q_hi[2]), float(q[2]) + 0.012 * math_sin_arch(a))
+                    return q, qd
+                rem = gap - move_end
+                a = min(1.0, (rem - dt_b) / max(rem, 1e-4))
+                s, ds = self._smoothstep(a)
+                return (1.0 - s) * q_hi1 + s * next_seg.q_ready, ((next_seg.q_ready - q_hi1) * ds) / max(rem, 1e-4)
+
+        # Contiguous transition entering/leaving a crossed over-hand segment uses 3-phase vertical-first flight.
+        if seg.start_sec <= t < seg.end_sec:
+            if (
+                idx + 1 < len(segs)
+                and abs(segs[idx + 1].start_sec - seg.end_sec) < 1e-5
+                and (idx in self._cross_over_segs[hand] or (idx + 1) in self._cross_over_segs[hand])
+            ):
+                dt_e = seg.end_sec - t
+                if dt_e <= 0.012:
+                    q_hi = self._high_clear_pose(rig_h, seg.q_hover, z_target=0.158)
+                    a = (0.012 - dt_e) / 0.012
+                    s, ds = self._smoothstep(a)
+                    return (1.0 - s) * seg.q_press + s * q_hi, ((q_hi - seg.q_press) * ds) / 0.012
+            if (
+                idx > 0
+                and abs(segs[idx - 1].end_sec - seg.start_sec) < 1e-5
+                and ((idx - 1) in self._cross_over_segs[hand] or idx in self._cross_over_segs[hand])
+            ):
+                prev_seg = segs[idx - 1]
+                dt_s = t - seg.start_sec
+                flight_dur = min(0.052, max(0.025, 0.70 * (seg.end_sec - seg.start_sec)))
+                if dt_s < flight_dur:
+                    a = dt_s / flight_dur
+                    q_hi0 = self._high_clear_pose(rig_h, prev_seg.q_hover, z_target=0.158)
+                    q_hi1 = self._high_clear_pose(rig_h, seg.q_hover, z_target=0.158)
+                    if a < 0.22:
+                        u = a / 0.22
+                        s, ds = self._smoothstep(u)
+                        return (1.0 - s) * prev_seg.q_press + s * q_hi0, ((q_hi0 - prev_seg.q_press) * ds) / (0.22 * flight_dur)
+                    if a < 0.72:
+                        u = (a - 0.22) / 0.50
+                        s, ds = self._quintic(u)
+                        return (1.0 - s) * q_hi0 + s * q_hi1, ((q_hi1 - q_hi0) * ds) / (0.50 * flight_dur)
+                    u = (a - 0.72) / 0.28
+                    s, ds = self._smoothstep(u)
+                    return (1.0 - s) * q_hi1 + s * seg.q_press, ((seg.q_press - q_hi1) * ds) / (0.28 * flight_dur)
+                if dt_s < 0.056:
+                    return seg.q_press, zeros
+        return None
+
     def target_at(self, hand: Hand, t: float) -> tuple[np.ndarray, np.ndarray]:
         segs = self.segments[hand]
         q_rest = self.rest_qpos[hand]
@@ -848,6 +1244,10 @@ class DualHandMotionPlanner:
                         q = (1.0 - s) * seg.q_ready + s * seg.q_press
                         qd = ((seg.q_press - seg.q_ready) * ds) / half
                         return q, qd
+
+        cross_override = self._cross_target_at(hand, t)
+        if cross_override is not None:
+            return cross_override
 
         first = segs[0]
         if t < first.start_sec:
@@ -1344,7 +1744,7 @@ class DualHandMotionPlanner:
             rig = self.rig_index.hands[hand]
             q_des, qd_des = self.target_at(hand, t)
             segs = self.segments[hand]
-            if segs:
+            if segs and not self._in_cross_transition(hand, t):
                 idx = bisect_right(self._seg_starts[hand], t) - 1
                 if idx >= 0 and idx + 1 < len(segs):
                     cur_seg = segs[idx]

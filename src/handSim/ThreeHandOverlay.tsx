@@ -449,11 +449,21 @@ export function createOffscreenCompositeMaterial(
   });
 }
 
+const HAND_TIP_COLORS: Record<Hand, string> = {
+  LH: "#8b83f6",
+  RH: "#22b8a3",
+};
+
+const HAND_RIM_COLORS: Record<Hand, string> = {
+  LH: "#c7d2fe",
+  RH: "#99f6e4",
+};
+
 function createHandMaterial(hand: Hand): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({
+  const mat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(HAND_OVERLAY_COLORS[hand]),
-    roughness: 0.55,
-    metalness: 0.04,
+    roughness: 0.46,
+    metalness: 0.02,
     vertexColors: true,
     alphaTest: 0.02,
     transparent: true,
@@ -462,6 +472,41 @@ function createHandMaterial(hand: Hand): THREE.MeshStandardMaterial {
     depthWrite: true,
     blending: THREE.NoBlending,
   });
+  const tipColor = new THREE.Color(HAND_TIP_COLORS[hand]);
+  const rimColor = new THREE.Color(HAND_RIM_COLORS[hand]);
+  mat.customProgramCacheKey = () => "m-hand-translucent-v1";
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTipColor = { value: tipColor };
+    shader.uniforms.uRimColor = { value: rimColor };
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        "#include <common>",
+        "#include <common>\nuniform vec3 uTipColor;\nuniform vec3 uRimColor;"
+      )
+      .replace(
+        "#include <color_fragment>",
+        `#if defined( USE_COLOR ) || defined( USE_COLOR_ALPHA )
+          float shadeVal = vColor.r;
+          float nailMask = smoothstep(0.965, 0.996, shadeVal);
+          float tipFactor = smoothstep(0.83, 0.95, shadeVal);
+          vec3 baseHue = mix(diffuseColor.rgb, uTipColor, tipFactor * 0.42);
+          baseHue *= mix(0.76, 1.04, smoothstep(0.68, 0.95, shadeVal));
+          diffuseColor.rgb = mix(baseHue, vec3(0.92, 0.95, 0.98), nailMask * 0.45);
+          #ifdef USE_COLOR_ALPHA
+            diffuseColor.a *= vColor.a;
+          #endif
+        #endif`
+      )
+      .replace(
+        "#include <opaque_fragment>",
+        `float ndotv = clamp(abs(dot(normalize(normal), normalize(vViewPosition))), 0.0, 1.0);
+        float edgeBevel = smoothstep(0.58, 0.14, ndotv) * (1.0 - smoothstep(0.18, 0.04, ndotv));
+        float rimContour = smoothstep(0.24, 0.04, ndotv);
+        outgoingLight = outgoingLight * (1.0 - 0.24 * edgeBevel) + uRimColor * (0.28 * rimContour);
+        #include <opaque_fragment>`
+      );
+  };
+  return mat;
 }
 
 function canCreateWebGLContext(canvas: HTMLCanvasElement): boolean {
@@ -497,6 +542,22 @@ interface LoadedAssets {
   rhMaterial: THREE.MeshStandardMaterial;
 }
 
+export interface HandOverlayVisualState {
+  visible: boolean;
+  opacity: number;
+}
+
+/** Keep hands continuously visible across validation flags and resting gaps to prevent strobing. */
+export function resolveHandOverlayVisibility(
+  simHand: HandSimHandState | null,
+  posture: HandPosture,
+  dimmed: boolean
+): HandOverlayVisualState {
+  if (!simHand) return { visible: false, opacity: 0 };
+  const opacity = dimmed ? 0.35 : posture.isResting ? 0.55 : 1;
+  return { visible: true, opacity };
+}
+
 /**
  * Single orthographic top-down Three.js dual-hand overlay rendered into one offscreen
  * render target and composited once onto a pointer-transparent canvas at 46% opacity.
@@ -515,6 +576,20 @@ export function ThreeHandOverlay({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [assetsVersion, setAssetsVersion] = useState(0);
   const assetsRef = useRef<LoadedAssets | null>(null);
+  const lastValidHandsRef = useRef<{ LH: HandSimHandState | null; RH: HandSimHandState | null }>({
+    LH: null,
+    RH: null,
+  });
+  if (lhSim) {
+    lastValidHandsRef.current.LH = lhSim;
+  }
+  if (rhSim) {
+    lastValidHandsRef.current.RH = rhSim;
+  }
+  const effectiveLhSim = lhSim ?? lastValidHandsRef.current.LH;
+  const effectiveRhSim = rhSim ?? lastValidHandsRef.current.RH;
+  const lhVisual = resolveHandOverlayVisibility(effectiveLhSim, lhPosture, lhDimmed);
+  const rhVisual = resolveHandOverlayVisibility(effectiveRhSim, rhPosture, rhDimmed);
   const bounds = useMemo(
     () => computeOrthographicBounds(viewBoxTop, viewBoxHeight),
     [viewBoxTop, viewBoxHeight]
@@ -562,14 +637,18 @@ export function ThreeHandOverlay({
       format: THREE.RGBAFormat,
       depthBuffer: true,
       stencilBuffer: false,
+      samples: renderer.capabilities.isWebGL2 ? 4 : 0,
     });
 
     const handScene = new THREE.Scene();
-    handScene.add(new THREE.AmbientLight(0xffffff, 0.65));
-    handScene.add(new THREE.HemisphereLight(0xffffff, 0xcbd5e1, 0.85));
-    const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
-    dirLight.position.set(0.25, 1.5, 0.45);
-    handScene.add(dirLight);
+    handScene.add(new THREE.AmbientLight(0xffffff, 0.18));
+    handScene.add(new THREE.HemisphereLight(0xf8fafc, 0x0f172a, 0.52));
+    const keyLight = new THREE.DirectionalLight(0xffffff, 2.35);
+    keyLight.position.set(-0.75, 1.15, -0.55);
+    handScene.add(keyLight);
+    const rimLight = new THREE.DirectionalLight(0xe0f2fe, 0.65);
+    rimLight.position.set(0.85, 0.55, 0.75);
+    handScene.add(rimLight);
 
     const handCamera = new THREE.OrthographicCamera(
       bounds.left,
@@ -726,18 +805,16 @@ export function ThreeHandOverlay({
 
     const assets = assetsRef.current;
     if (assets) {
-      const lhVisible = Boolean(lhSim && !lhSim.hidden && !lhPosture.isResting);
-      const rhVisible = Boolean(rhSim && !rhSim.hidden && !rhPosture.isResting);
-      assets.lhScene.visible = lhVisible;
-      assets.rhScene.visible = rhVisible;
-      assets.lhMaterial.opacity = lhDimmed ? 0.35 : 1;
-      assets.rhMaterial.opacity = rhDimmed ? 0.35 : 1;
+      assets.lhScene.visible = lhVisual.visible;
+      assets.rhScene.visible = rhVisual.visible;
+      assets.lhMaterial.opacity = lhVisual.opacity;
+      assets.rhMaterial.opacity = rhVisual.opacity;
 
-      if (lhVisible && lhSim) {
-        applyHandSimPoseToBones("LH", lhSim, assets.lhBones, assets.manifest);
+      if (lhVisual.visible && effectiveLhSim) {
+        applyHandSimPoseToBones("LH", effectiveLhSim, assets.lhBones, assets.manifest);
       }
-      if (rhVisible && rhSim) {
-        applyHandSimPoseToBones("RH", rhSim, assets.rhBones, assets.manifest);
+      if (rhVisual.visible && effectiveRhSim) {
+        applyHandSimPoseToBones("RH", effectiveRhSim, assets.rhBones, assets.manifest);
       }
     }
 
@@ -745,12 +822,12 @@ export function ThreeHandOverlay({
   }, [
     assetsVersion,
     bounds,
-    lhPosture.isResting,
-    rhPosture.isResting,
-    lhSim,
-    rhSim,
-    lhDimmed,
-    rhDimmed,
+    lhVisual.visible,
+    lhVisual.opacity,
+    rhVisual.visible,
+    rhVisual.opacity,
+    effectiveLhSim,
+    effectiveRhSim,
   ]);
 
   return (
@@ -758,6 +835,8 @@ export function ThreeHandOverlay({
       ref={canvasRef}
       data-testid="three-hand-canvas"
       data-simulation-status={simulationStatus}
+      data-lh-visible={lhVisual.visible ? "true" : "false"}
+      data-rh-visible={rhVisual.visible ? "true" : "false"}
       aria-hidden="true"
       className="pointer-events-none absolute inset-0 block h-full w-full"
     />

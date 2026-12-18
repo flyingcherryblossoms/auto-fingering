@@ -442,3 +442,118 @@ def test_wuchang_five_second_smoke_benchmark() -> None:
     assert report.repeat_pairs_reattacked == report.repeat_pairs_total
     assert report.collision_overlap_steps == 0
     assert report.pass_rate_pct >= 84.0
+
+
+def test_cross_hand_lh_over_rh_stays_layered_and_collision_free(simulator: MuJoCoHandSimulator) -> None:
+    # B1: LH thumb holds Bb5 (82) above RH finger 3 on D5 (74)
+    b1_contacts = [
+        _contact("LH", 1, 82, 0.0, 0.5660),
+        _contact("RH", 3, 74, 0.0, 0.1415),
+    ]
+    b1_frames = _simulate_contacts(simulator, b1_contacts, sample_rate_hz=60, window_end_sec=0.5660)
+    assert sum(1 for f in b1_frames if f.hands.LH.hidden) == 0
+    assert sum(1 for f in b1_frames if f.hands.RH.hidden) == 0
+    assert all(
+        f.hands.LH.maxOverlapMm <= HAND_SIM_MAX_OVERLAP_MM and f.hands.RH.maxOverlapMm <= HAND_SIM_MAX_OVERLAP_MM
+        for f in b1_frames
+    )
+    overlap_frames = [f for f in b1_frames if 0.06 <= f.timeSec <= 0.13]
+    assert overlap_frames
+    assert all(f.hands.LH.wristMm[2] > f.hands.RH.wristMm[2] + 30.0 for f in overlap_frames)
+
+    # B2: LH thumb holds Bb5 (82) while RH runs 16th-note arpeggio D5-Bb4-G4-G5 underneath
+    b2_contacts = [
+        _contact("LH", 1, 82, 0.0, 0.5660),
+        _contact("RH", 3, 74, 0.0, 0.1415),
+        _contact("RH", 2, 70, 0.1415, 0.2830),
+        _contact("RH", 1, 67, 0.2830, 0.4245),
+        _contact("RH", 5, 79, 0.4245, 0.5660),
+    ]
+    b2_frames = _simulate_contacts(simulator, b2_contacts, sample_rate_hz=60, window_end_sec=0.5660)
+    assert sum(1 for f in b2_frames if f.hands.LH.hidden) == 0
+    assert sum(1 for f in b2_frames if f.hands.RH.hidden) == 0
+    assert all(
+        f.hands.LH.maxOverlapMm <= HAND_SIM_MAX_OVERLAP_MM and f.hands.RH.maxOverlapMm <= HAND_SIM_MAX_OVERLAP_MM
+        for f in b2_frames
+    )
+
+
+def test_cross_hand_leap_over_active_hand_lands_cleanly(simulator: MuJoCoHandSimulator) -> None:
+    # C1: LH plays G4 (67), leaps over RH on G5 (79), and lands cleanly on Bb5 (82)
+    contacts = [
+        _contact("LH", 3, 67, 0.0, 0.2830),
+        _contact("RH", 5, 79, 0.4245, 0.5660),
+        _contact("LH", 1, 82, 0.5660, 1.1321),
+    ]
+    frames = _simulate_contacts(simulator, contacts, sample_rate_hz=60, window_end_sec=1.1321)
+    assert sum(1 for f in frames if f.hands.LH.hidden) == 0
+    assert sum(1 for f in frames if f.hands.RH.hidden) == 0
+    assert all(
+        f.hands.LH.maxOverlapMm <= HAND_SIM_MAX_OVERLAP_MM and f.hands.RH.maxOverlapMm <= HAND_SIM_MAX_OVERLAP_MM
+        for f in frames
+    )
+
+
+def test_cross_hand_same_key_handoff_clears_without_blocking(simulator: MuJoCoHandSimulator) -> None:
+    # A1: LH finger 3 releases G4 (67) as RH thumb takes over G4 (67)
+    a1_contacts = [
+        _contact("LH", 3, 67, 0.0, 0.2830),
+        _contact("RH", 1, 67, 0.2830, 0.4245),
+    ]
+    a1_frames = _simulate_contacts(simulator, a1_contacts, sample_rate_hz=60, window_end_sec=0.4245)
+    assert sum(1 for f in a1_frames if f.hands.LH.hidden) == 0
+    assert sum(1 for f in a1_frames if f.hands.RH.hidden) == 0
+    assert all(
+        f.hands.LH.maxOverlapMm <= HAND_SIM_MAX_OVERLAP_MM and f.hands.RH.maxOverlapMm <= HAND_SIM_MAX_OVERLAP_MM
+        for f in a1_frames
+    )
+
+    # A2: LH holds G4 (67) while RH descends D5 -> Bb4 -> G4 handoff
+    a2_contacts = [
+        _contact("LH", 3, 67, 0.0, 0.2830),
+        _contact("RH", 4, 74, 0.0, 0.1415),
+        _contact("RH", 2, 70, 0.1415, 0.2830),
+        _contact("RH", 1, 67, 0.2830, 0.4245),
+    ]
+    a2_frames = _simulate_contacts(simulator, a2_contacts, sample_rate_hz=60, window_end_sec=0.4245)
+    assert sum(1 for f in a2_frames if f.hands.LH.hidden) == 0
+    assert sum(1 for f in a2_frames if f.hands.RH.hidden) == 0
+    assert all(
+        f.hands.LH.maxOverlapMm <= HAND_SIM_MAX_OVERLAP_MM and f.hands.RH.maxOverlapMm <= HAND_SIM_MAX_OVERLAP_MM
+        for f in a2_frames
+    )
+
+
+def test_zuiweida_measure1_crossing_passage_eliminates_strobe_failures(
+    simulator: MuJoCoHandSimulator,
+) -> None:
+    # Exact 20 KeyContactInputs from zuiweida.mxl Measure 1 (default sequence mode)
+    contacts = [
+        _contact("LH", 3, 67, 0.0, 0.283019),
+        _contact("RH", 4, 74, 0.0, 0.141509),
+        _contact("RH", 2, 70, 0.141509, 0.283019),
+        _contact("RH", 1, 67, 0.283019, 0.424528),
+        _contact("RH", 5, 79, 0.424528, 0.566038),
+        _contact("LH", 1, 82, 0.566038, 1.132075),
+        _contact("RH", 3, 74, 0.566038, 0.707547),
+        _contact("RH", 2, 70, 0.707547, 0.849057),
+        _contact("RH", 1, 67, 0.849057, 0.990566),
+        _contact("RH", 5, 79, 0.990566, 1.132075),
+        _contact("LH", 5, 67, 1.132075, 1.415094),
+        _contact("RH", 3, 74, 1.132075, 1.273585),
+        _contact("RH", 2, 70, 1.273585, 1.415094),
+        _contact("RH", 1, 67, 1.415094, 1.556604),
+        _contact("RH", 5, 79, 1.556604, 1.698113),
+        _contact("LH", 2, 82, 1.698113, 2.264151),
+        _contact("RH", 3, 74, 1.698113, 1.839623),
+        _contact("RH", 2, 70, 1.839623, 1.981132),
+        _contact("RH", 1, 67, 1.981132, 2.122642),
+        _contact("RH", 5, 79, 2.122642, 2.264151),
+    ]
+    frames = _simulate_contacts(simulator, contacts, sample_rate_hz=60, window_end_sec=2.264151)
+    lh_hidden = sum(1 for f in frames if f.hands.LH.hidden)
+    rh_hidden = sum(1 for f in frames if f.hands.RH.hidden)
+    rh_flips = sum(1 for a, b in zip(frames, frames[1:]) if a.hands.RH.hidden != b.hands.RH.hidden)
+    assert lh_hidden <= 20
+    assert rh_hidden <= 16
+    assert rh_flips <= 12

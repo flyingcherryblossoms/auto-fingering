@@ -81,17 +81,25 @@ Third-Party Notices (optional Lumikey model)
 
 3D Hand and Piano Assets (assets/hands/m-hand.blend, public/assets/hands/)
 
-All 3D hand meshes, armatures, skinning weights, and 88-key piano models in
-`assets/hands/m-hand.blend`, `public/assets/hands/hand-left.glb`,
-`public/assets/hands/hand-right.glb`, `public/assets/hands/hand-manifest.json`,
-and `services/hand_physics/assets/piano_hands_m.xml` are original works authored
-procedurally from scratch in Python and Blender (`bpy`/`bmesh`) specifically for
-this project, licensed under Apache-2.0.
+The 88-key piano geometry, canonical 19-bone / 28-DOF M-hand armatures,
+colliders, retargeting script, and asset pipeline in `assets/hands/m-hand.blend`,
+`public/assets/hands/hand-left.glb`, `public/assets/hands/hand-right.glb`,
+`public/assets/hands/hand-manifest.json`, and
+`services/hand_physics/assets/piano_hands_m.xml` are authored for this project
+under Apache-2.0.
 
-Zero external third-party human hand scans, datasets, or non-commercial research
-models (including MANO, SMPL, or SMPL-X) are used, bundled, or derived from.
-See `assets/hands/README.md` and `services/hand_physics/blender_tools/` for
-full source generation and reproduction instructions.
+The sculpted base hand mesh, UVs, and initial skinning weights are adapted from
+the MakeHuman `hm08` base assets (`makehuman/data/3dobjs/base.obj`,
+`makehuman/data/rigs/default.mhskel`, `makehuman/data/rigs/default_weights.mhw`,
+https://github.com/makehumancommunity/makehuman, vendored extract at
+`assets/hands/sources/makehuman_hm08_rhand_cc0.json`), originally released under
+CC0 1.0 Universal (Public Domain, Copyright (C) 2020-2021 Data Collection AB,
+Joel Palmius, Jonas Hauquier).
+
+Zero non-commercial research models (including MANO, SMPL, or SMPL-X) are
+used, bundled, or derived from. See `assets/hands/README.md` and
+`services/hand_physics/blender_tools/` for full source generation and
+reproduction instructions.
 
 ---
 

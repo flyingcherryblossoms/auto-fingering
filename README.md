@@ -44,7 +44,11 @@
 
 ## 快速开始
 
-环境要求：**Node.js `>=22.12.0`**（Vite 8 / Vitest 5 工具链要求）与 npm。
+环境要求：**Node.js `>=22.12.0`**（Vite 8 / Vitest 5 工具链要求）与 npm；如需启用本地高精度指法或 MuJoCo 物理手模后端，另需 **Python 3.12**（`>=3.11,<3.13`）。
+
+### 仅启动前端（无需 Python 后端）
+
+前端默认无后端即可运行：浏览器内自带指法模型，88 键键盘自动退回目标键位、指号与下一步预告。
 
 ```bash
 git clone git@github.com:sunstrikes/auto-fingering.git
@@ -62,15 +66,79 @@ npm run build
 npm run preview
 ```
 
-### 本地 MuJoCo 物理模拟与离线高清视频导出（可选）
+### 一键启动全部服务（前端 + 高精度指法服务 + MuJoCo 物理手模）
 
-前端默认无后端即可运行并自动降级为目标键位、指号与下一步预告。如需在 88 键键盘上方叠加连续三维双色手部模拟，可按以下方式启动本地 Python MuJoCo 服务（默认端口 `8766`，可与 `:8765` 指法推理服务并存；Vite 开发与预览服务器自动经同源 HTTPS `/api/physics` 代理请求，无需跨域或明文配置）：
+项目包含 1 个前端服务与 2 个本地 Python 后端服务，统一通过 [scripts/start.sh](scripts/start.sh) 一键拉起并由前端 Vite 经同源 HTTPS 代理转发请求（无需跨域或明文配置）：
+
+| 服务 | 入口 | 默认地址 | Vite 代理路由 | 说明 |
+| --- | --- | --- | --- | --- |
+| 前端界面与共享乐谱库 | `vite`（`dev` / `preview`） | `https://0.0.0.0:5173`（preview 为 `4173`） | `/api/scores`（内置中间件） | 必需；首次运行自动在 `.certs/` 生成自签名证书 |
+| 高精度指法推理服务 | [fingering_service.py](server/fingering_service.py) | `http://127.0.0.1:8765` | `/api/fingering` | 可选；设置中切换为「高精度服务」时调用 PyTorch 集成模型 |
+| MuJoCo 物理手模服务 | [server.py](services/hand_physics/app/server.py) | `http://127.0.0.1:8766` | `/api/physics`（含 WebSocket） | 可选；在 88 键键盘上方叠加连续 3D 半透明手部模拟 |
+
+按顺序完成环境准备并启动：
+
+1. 安装前端依赖：
+
+```bash
+npm install
+```
+
+2. 创建 Python 3.12 虚拟环境并安装两个后端的依赖（也可将两个后端装在 `.venv-fingering` 与 `.venv-physics` 两个独立环境中；`scripts/start.sh` 会按已安装模块自动识别，或通过 `--fingering-python` / `--physics-python` 手动指定）：
 
 ```bash
 python3.12 -m venv .venv-physics
 .venv-physics/bin/pip install -r services/hand_physics/requirements.txt
+.venv-physics/bin/pip install -r server/requirements-service.txt
+```
+
+3. 运行一键启动脚本（首次启动若 `models/local-service/manifest.json` 缺失，脚本会自动从 HuggingFace 下载指法权重；按 `Ctrl+C` 可同时停止全部前后端服务）：
+
+```bash
+# 开发模式（默认 https://localhost:5173）
+./scripts/start.sh
+# 或
+npm start
+
+# 生产预览模式（默认 https://localhost:4173，缺少 dist/ 时自动执行 npm run build）
+./scripts/start.sh --mode preview
+# 或
+npm run start:preview
+```
+
+常用参数变体（不带参数直接运行 `./scripts/start.sh --help` 可查看完整选项与环境变量）：
+
+```bash
+# 仅启动前端与指法服务，不启动 MuJoCo 物理服务
+./scripts/start.sh --no-physics
+
+# 仅启动前端与 MuJoCo 物理服务，不启动指法服务（或 --frontend-only 仅启动前端）
+./scripts/start.sh --no-fingering
+
+# 手动指定端口，或由脚本自动避开被占用端口
+./scripts/start.sh --web-port 8400 --fingering-port 8767 --physics-port 8768
+./scripts/start.sh --auto-port
+
+# 仅检查依赖、权重与端口占用情况，不实际启动进程
+./scripts/start.sh --check
+```
+
+验证服务是否全部就绪：打开终端输出的本地地址（如 `https://localhost:5173`）或局域网地址并信任自签名证书；在设置中选择「高精度服务」即可使用 PyTorch 指法模型，88 键键盘上方会自动显示三维半透明手部模拟。也可运行以下命令检查同源代理接口（如改用其他前端端口请替换 `5173`）：
+
+```bash
+curl -kfsS https://localhost:5173/api/fingering/health
+curl -kfsS https://localhost:5173/api/physics/health
+curl -kfsS https://localhost:5173/api/scores
+```
+
+如需单独手动启动某个后端，可分别运行：
+
+```bash
+.venv-physics/bin/uvicorn server.fingering_service:app --host 127.0.0.1 --port 8765
 .venv-physics/bin/uvicorn services.hand_physics.app.server:app --host 127.0.0.1 --port 8766
 ```
+
+### 离线 Blender 高清视频导出（可选）
 
 如需从 MuJoCo 模拟轨迹 JSON 导出 Blender 离线高清视频（需本机安装 Blender 与 FFmpeg，详情见 [Blender 资产说明](assets/hands/README.md)）：
 
@@ -143,9 +211,13 @@ src/
 ├── components/          # ScoreViewer / UnifiedPiano88 / GuidedSessionLaunchCard / PracticeSettingsModal ...
 ├── practice/            # 等待模式状态机、练习步进投影与练习统计
 └── musescore/           # MuseScore 4 SVG/MIDI 解析、对齐与 MusicXML 4.0 构建
+server/
+├── fingering_service.py # PyTorch 高精度指法推理 FastAPI 服务
+├── physicsProxy.ts      # Vite /api/physics HTTP 与 WebSocket 同源代理插件
+└── scoreLibrary.ts      # Vite /api/scores 共享乐谱库中间件
 services/
 └── hand_physics/        # Python MuJoCo 物理后端、IK/运动规划、分窗缓存调度与 Blender 导出/渲染 CLI
-scripts/                 # 浏览器回归检查以及 fingering/ 训练与评测脚本
+scripts/                 # 一键启动脚本 (start.sh)、浏览器回归检查以及 fingering/ 训练与评测脚本
 tests/                   # Vitest 单元测试与 test-corpus 回归门禁
 docs/                    # ADR、设计方案、截图与部署说明
 test-corpus/             # 01–05 回归样本（含真实曲目《武昌》）与 ms4-fixtures
@@ -155,6 +227,8 @@ test-corpus/             # 01–05 回归样本（含真实曲目《武昌》）
 
 | 命令 | 说明 |
 | --- | --- |
+| `npm start` | 一键启动前端开发服务器与全部本地 Python 后端（`./scripts/start.sh`） |
+| `npm run start:preview` | 一键启动生产预览与全部本地 Python 后端（`./scripts/start.sh --mode preview`） |
 | `npm run dev` | 启动 Vite 开发服务器（默认 <https://localhost:5173>） |
 | `npm run build` | 生产构建到 `dist/` |
 | `npm run preview` | 预览生产构建（默认 <https://localhost:4173>） |

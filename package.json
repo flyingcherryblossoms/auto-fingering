@@ -10,6 +10,8 @@
     "node": ">=22.12.0"
   },
   "scripts": {
+    "start": "bash scripts/start.sh",
+    "start:preview": "bash scripts/start.sh --mode preview",
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",

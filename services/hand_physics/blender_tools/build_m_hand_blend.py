@@ -892,427 +892,285 @@ def _build_armature(hand: str, col: bpy.types.Collection) -> tuple[bpy.types.Obj
 
 
 # ---------------------------------------------------------------------------
-# Sculpted Pure-Quad Anatomical M-Hand Mesh Builder
+# MakeHuman hm08 (CC0) Retargeted Anatomical M-Hand Mesh Builder
 # ---------------------------------------------------------------------------
 
+MAKEHUMAN_SOURCE_PATH = (
+    Path(__file__).resolve().parents[3]
+    / "assets"
+    / "hands"
+    / "sources"
+    / "makehuman_hm08_rhand_cc0.json"
+)
 
-def _finger_section_radii(finger: int, seg: str, t: float) -> tuple[float, float]:
-    """Return (rx_width, rz_thickness) in metres along a finger segment."""
-    r_tip = PAD_RADIUS_M[finger]
-    if finger == 1:
-        if seg == "mc":
-            rx = _lerp(0.0112, 0.0096, t)
-            rz = _lerp(0.0102, 0.0088, t)
-        elif seg == "pp":
-            # Gentle waist between MCP1 and IP1
-            flare = 0.0005 * (1.0 - 4.0 * t * (1.0 - t))
-            rx = _lerp(0.0094, 0.0086, t) + flare
-            rz = _lerp(0.0086, 0.0079, t) + flare * 0.7
+_MH_TO_CANONICAL_BONE = {
+    "lowerarm01.R": "forearm",
+    "lowerarm02.R": "forearm",
+    "wrist.R": "palm",
+    "metacarpal1.R": "palm",
+    "metacarpal2.R": "palm",
+    "metacarpal3.R": "cmc4",
+    "metacarpal4.R": "cmc5",
+    "finger1-1.R": "f1_mc",
+    "finger1-2.R": "f1_pp",
+    "finger1-3.R": "f1_dp",
+    "finger2-1.R": "f2_pp",
+    "finger2-2.R": "f2_mp",
+    "finger2-3.R": "f2_dp",
+    "finger3-1.R": "f3_pp",
+    "finger3-2.R": "f3_mp",
+    "finger3-3.R": "f3_dp",
+    "finger4-1.R": "f4_pp",
+    "finger4-2.R": "f4_mp",
+    "finger4-3.R": "f4_dp",
+    "finger5-1.R": "f5_pp",
+    "finger5-2.R": "f5_mp",
+    "finger5-3.R": "f5_dp",
+}
+
+
+def _affine_retarget_matrix(
+    src_head: Vector,
+    src_tail: Vector,
+    src_up: Vector,
+    tgt_head: Vector,
+    tgt_tail: Vector,
+    tgt_up: Vector,
+    radial_scale: float,
+    axial_scale_override: float | None = None,
+) -> Matrix:
+    """Return a 4x4 affine matrix mapping a MakeHuman bone frame onto a canonical bone frame."""
+    sx, sy, sz = _orthonormal_basis(src_tail - src_head, src_up)
+    tx, ty, tz = _orthonormal_basis(tgt_tail - tgt_head, tgt_up)
+    src_len = max(1e-6, (src_tail - src_head).length)
+    tgt_len = max(1e-6, (tgt_tail - tgt_head).length)
+    axial_scale = axial_scale_override if axial_scale_override is not None else (tgt_len / src_len)
+
+    f_src = Matrix((sx, sy, sz)).transposed()
+    f_tgt = Matrix((tx, ty, tz)).transposed()
+    s_mat = Matrix((
+        (radial_scale, 0.0, 0.0),
+        (0.0, axial_scale, 0.0),
+        (0.0, 0.0, radial_scale),
+    ))
+    a_3x3 = f_tgt @ s_mat @ f_src.transposed()
+    shift = tgt_head - (a_3x3 @ src_head)
+
+    m = a_3x3.to_4x4()
+    m[0][3] = shift.x
+    m[1][3] = shift.y
+    m[2][3] = shift.z
+    return m
+
+
+def _retarget_makehuman_rh_mesh() -> tuple[
+    list[Vector],
+    list[list[int]],
+    list[tuple[float, float]],
+    list[list[int]],
+    list[dict[str, float]],
+]:
+    """Load MakeHuman hm08 CC0 right hand+forearm and retarget onto canonical RH landmarks."""
+    if not MAKEHUMAN_SOURCE_PATH.exists():
+        raise FileNotFoundError(f"Missing MakeHuman CC0 source extract: {MAKEHUMAN_SOURCE_PATH}")
+    src = json.loads(MAKEHUMAN_SOURCE_PATH.read_text(encoding="utf-8"))
+    mh_bones = src["mhBones"]
+    raw_verts = [Vector((p[0], p[1], p[2])) for p in src["vertices"]]
+    faces: list[list[int]] = [list(f) for f in src["faces"]]
+    uvs: list[tuple[float, float]] = [(float(u[0]), float(u[1])) for u in src["uvs"]]
+    face_uvs: list[list[int]] = [list(fuv) for fuv in src["faceUvs"]]
+
+    # Align MakeHuman coordinates into RH wrist frame (+X index->pinky, +Y wrist->middle, +Z dorsal up, metres)
+    w_r = Vector(mh_bones["wrist.R"]["head"])
+    f2_h = Vector(mh_bones["finger2-1.R"]["head"])
+    f3_h = Vector(mh_bones["finger3-1.R"]["head"])
+    f5_h = Vector(mh_bones["finger5-1.R"]["head"])
+    f3_t = Vector(mh_bones["finger3-3.R"]["tail"])
+
+    y_ax = (f3_h - w_r).normalized()
+    x_hint = f5_h - f2_h
+    x_hint = (x_hint - y_ax * x_hint.dot(y_ax)).normalized()
+    z_ax = x_hint.cross(y_ax).normalized()
+    if (f3_t - f3_h).dot(z_ax) > 0.0:
+        z_ax = -z_ax
+    x_ax = y_ax.cross(z_ax).normalized()
+    if (f5_h - f2_h).dot(x_ax) < 0.0:
+        z_ax = -z_ax
+        x_ax = y_ax.cross(z_ax).normalized()
+    r_mh = Matrix((x_ax, y_ax, z_ax))
+
+    def to_m(pt: Vector | list[float]) -> Vector:
+        v = pt if isinstance(pt, Vector) else Vector(pt)
+        return (r_mh @ (v - w_r)) * 0.1
+
+    src_pts = [to_m(v) for v in raw_verts]
+
+    # Map MakeHuman 22 right-arm/hand bone weights -> 19 canonical M-hand suffixes
+    w_canon: list[dict[str, float]] = [{} for _ in range(len(src_pts))]
+    for mh_bone, canon_suffix in _MH_TO_CANONICAL_BONE.items():
+        for vi, weight in src["weights"].get(mh_bone, []):
+            if weight > 1e-5:
+                wd = w_canon[int(vi)]
+                wd[canon_suffix] = wd.get(canon_suffix, 0.0) + float(weight)
+
+    for wd in w_canon:
+        tot = sum(wd.values())
+        if tot > 1e-6:
+            for k in list(wd.keys()):
+                wd[k] /= tot
         else:
-            rx = _lerp(0.0085, r_tip * 0.96, t)
-            rz = _lerp(0.0078, r_tip * 0.86, t)
-        return rx, rz
+            wd["forearm"] = 1.0
 
-    # Fingers 2..5
-    if seg == "pp":
-        flare = 0.00045 * (1.0 - 4.0 * t * (1.0 - t))
-        rx = _lerp(r_tip * 1.18, r_tip * 1.08, t) + flare
-        rz = _lerp(r_tip * 1.08, r_tip * 0.98, t) + flare * 0.7
-    elif seg == "mp":
-        flare = 0.00035 * (1.0 - 4.0 * t * (1.0 - t))
-        rx = _lerp(r_tip * 1.08, r_tip * 1.01, t) + flare
-        rz = _lerp(r_tip * 0.98, r_tip * 0.90, t) + flare * 0.7
-    else:
-        rx = _lerp(r_tip * 1.01, r_tip * 0.94, t)
-        rz = _lerp(r_tip * 0.90, r_tip * 0.84, t)
-    return rx, rz
+    # Source & target segment definitions matching _rh_skeleton_landmarks_m()
+    rh_landmarks = _rh_skeleton_landmarks_m()
+    up_z = Vector((0.0, 0.0, 1.0))
+    mh_thumb_up = Vector((-0.55, 0.15, 0.82)).normalized()
 
+    mh_cmc1 = to_m(mh_bones["finger1-1.R"]["head"])
+    mh_mcp1 = to_m(mh_bones["finger1-2.R"]["head"])
+    mh_ip1 = to_m(mh_bones["finger1-3.R"]["head"])
+    mh_tip1 = to_m(mh_bones["finger1-3.R"]["tail"])
+    # Extend source CMC1 slightly proximally along the metacarpal line to avoid thumb-base crease ripple
+    f1_dir_s = (mh_mcp1 - mh_cmc1).normalized()
+    mh_cmc1_ext = mh_mcp1 - f1_dir_s * 0.036
 
-def _palm_ring_coords_rh(station_idx: int) -> tuple[list[Vector], Vector, list[Vector], Vector]:
-    """Compute the 26 RH palm/forearm ring points (12 dorsal, U_mid, 12 palmar, R_mid)."""
-    # 9 stations from proximal forearm cuff to knuckle ridge
-    y_stations = [-0.180, -0.100, -0.025, 0.000, 0.012, 0.024, 0.036, 0.054, 0.072]
-    y_base = y_stations[station_idx]
+    mh_mcp2 = to_m(mh_bones["finger2-1.R"]["head"])
+    mh_mcp3 = to_m(mh_bones["finger3-1.R"]["head"])
+    mh_mcp4 = to_m(mh_bones["finger4-1.R"]["head"])
+    mh_mcp5 = to_m(mh_bones["finger5-1.R"]["head"])
 
-    # X bounds from forearm -> wrist -> palm -> MCP2..5 columns
-    knuckle_x = [
-        -0.0292, -0.0220, -0.0148,
-        -0.0084, -0.0010, 0.0064,
-        0.0120, 0.0190, 0.0260,
-        0.0318, 0.0380, 0.0442,
-    ]
-    knuckle_y = [
-        0.073, 0.074, 0.075,
-        0.077, 0.078, 0.077,
-        0.075, 0.074, 0.072,
-        0.068, 0.064, 0.060,
-    ]
-    knuckle_z_mid = [
-        0.0008, 0.0010, 0.0014,
-        0.0018, 0.0020, 0.0016,
-        0.0006, 0.0000, -0.0012,
-        -0.0025, -0.0040, -0.0052,
-    ]
-    # Half-heights at knuckle columns matching finger pp bases
-    knuckle_rz = [
-        0.0064, 0.0074, 0.0064,
-        0.0066, 0.0076, 0.0066,
-        0.0062, 0.0071, 0.0062,
-        0.0056, 0.0064, 0.0055,
-    ]
+    src_segs: dict[str, tuple[Vector, Vector, Vector]] = {
+        "forearm": (Vector((0.0, 0.0, 0.0)), to_m(mh_bones["lowerarm01.R"]["head"]), up_z),
+        "palm": (Vector((0.0, 0.0, 0.0)), mh_mcp3, up_z),
+        "cmc4": (to_m(mh_bones["metacarpal3.R"]["head"]), mh_mcp4, up_z),
+        "cmc5": (to_m(mh_bones["metacarpal4.R"]["head"]), mh_mcp5, up_z),
+        "f1_mc": (mh_cmc1_ext, mh_mcp1, mh_thumb_up),
+        "f1_pp": (mh_mcp1, mh_ip1, mh_thumb_up),
+        "f1_dp": (mh_ip1, mh_tip1, mh_thumb_up),
+    }
+    tgt_segs: dict[str, tuple[Vector, Vector, Vector]] = {
+        "forearm": (Vector((0.0, 0.0, 0.0)), Vector((0.0, -0.220, 0.0)), up_z),
+        "palm": rh_landmarks["palm"],
+        "cmc4": rh_landmarks["cmc4"],
+        "cmc5": rh_landmarks["cmc5"],
+        "f1_mc": rh_landmarks["f1_mc"],
+        "f1_pp": rh_landmarks["f1_pp"],
+        "f1_dp": rh_landmarks["f1_dp"],
+    }
 
-    # Station width profile (x_left, x_right)
-    width_profile = [
-        (-0.029, 0.029),   # 0: forearm end (wider toward elbow)
-        (-0.0275, 0.0275), # 1: forearm mid
-        (-0.027, 0.0265),  # 2: forearm distal
-        (-0.028, 0.027),   # 3: wrist
-        (-0.032, 0.029),   # 4: carpal heel / CMC1 start
-        (-0.034, 0.033),   # 5: thenar peak / CMC1 mid
-        (-0.033, 0.037),   # 6: mid palm / CMC1 end
-        (-0.031, 0.041),   # 7: distal palm
-        (-0.0292, 0.0442), # 8: knuckle ridge
-    ]
-    xl, xr = width_profile[station_idx]
+    for fn in (2, 3, 4, 5):
+        p0 = to_m(mh_bones[f"finger{fn}-1.R"]["head"])
+        p1 = to_m(mh_bones[f"finger{fn}-2.R"]["head"])
+        p2 = to_m(mh_bones[f"finger{fn}-3.R"]["head"])
+        p3 = to_m(mh_bones[f"finger{fn}-3.R"]["tail"])
+        src_segs[f"f{fn}_pp"] = (p0, p1, up_z)
+        src_segs[f"f{fn}_mp"] = (p1, p2, up_z)
+        src_segs[f"f{fn}_dp"] = (p2, p3, up_z)
+        tgt_segs[f"f{fn}_pp"] = rh_landmarks[f"f{fn}_pp"]
+        tgt_segs[f"f{fn}_mp"] = rh_landmarks[f"f{fn}_mp"]
+        tgt_segs[f"f{fn}_dp"] = rh_landmarks[f"f{fn}_dp"]
 
-    # Dorsal & palmar Z center & half-thickness profiles
-    thickness_profile = [
-        (0.001, 0.0175),   # 0: forearm
-        (0.001, 0.0165),   # 1
-        (0.000, 0.0145),   # 2
-        (0.000, 0.0138),   # 3: wrist
-        (0.000, 0.0140),   # 4
-        (0.001, 0.0142),   # 5
-        (0.0015, 0.0132),  # 6
-        (0.0015, 0.0110),  # 7
-        (0.0010, 0.0080),  # 8
-    ]
-    zc_base, rz_base = thickness_profile[station_idx]
-
-    dorsal: list[Vector] = []
-    palmar: list[Vector] = []
-    for col in range(12):
-        u = (knuckle_x[col] - knuckle_x[0]) / (knuckle_x[-1] - knuckle_x[0])
-        if station_idx == 8:
-            x = knuckle_x[col]
-            y = knuckle_y[col]
-            zc = knuckle_z_mid[col]
-            rz = knuckle_rz[col]
+    bone_mats: dict[str, Matrix] = {}
+    for bname, (hs, ts, ups) in src_segs.items():
+        ht, tt, upt = tgt_segs[bname]
+        ls = max(1e-6, (ts - hs).length)
+        lt = max(1e-6, (tt - ht).length)
+        sy = lt / ls
+        if bname == "forearm":
+            rs = 0.96
+            sy_use = min(1.0, sy)
+        elif bname in ("palm", "cmc4", "cmc5"):
+            rs = 0.97
+            sy_use = sy
         else:
-            x = _lerp(xl, xr, u)
-            # Smoothly transition Y curvature into the knuckle arch
-            arch_blend = _smoothstep((station_idx - 5.0) / 3.0)
-            y = _lerp(y_base, knuckle_y[col] - (0.072 - y_base), arch_blend)
-            # Elliptical lateral falloff so forearm/palm edges are smoothly rounded
-            s_lat = 2.0 * u - 1.0
-            lat_round = math.sqrt(max(0.20, 1.0 - 0.65 * s_lat * s_lat))
-            # Anatomical palmar arch + thenar & hypothenar pads
-            thenar = 0.0045 * math.exp(-((u - 0.14) / 0.18) ** 2) * math.exp(-((y_base - 0.028) / 0.018) ** 2)
-            hypothenar = 0.0030 * math.exp(-((u - 0.88) / 0.16) ** 2) * math.exp(-((y_base - 0.032) / 0.020) ** 2)
-            hollow = 0.0028 * math.exp(-((u - 0.52) / 0.25) ** 2) * math.exp(-((y_base - 0.042) / 0.018) ** 2)
-            dorsal_arch = 0.0025 * (1.0 - s_lat * s_lat) * _smoothstep((y_base + 0.02) / 0.06)
-            zc = zc_base + dorsal_arch * 0.35 - 0.002 * max(0.0, u - 0.65)
-            rz = rz_base * lat_round
-            z_top = zc + rz + dorsal_arch
-            z_bot = zc - rz - thenar - hypothenar + hollow
-            # Make subtle knuckle scallops along cols 1,4,7,10 near distal palm
-            if station_idx == 7 and col in (1, 4, 7, 10):
-                z_top += 0.0012
-            dorsal.append(Vector((x, y, z_top)))
-            palmar.append(Vector((x, y, z_bot)))
-            continue
+            rs = _clamp(sy ** 0.15, 0.94, 1.06)
+            sy_use = sy
+        bone_mats[bname] = _affine_retarget_matrix(hs, ts, ups, ht, tt, upt, rs, sy_use)
 
-        # Station 8 explicit dorsal / palmar with subtle knuckle dome & finger groove
-        is_center = col in (1, 4, 7, 10)
-        dome = 0.0012 if is_center else -0.0005
-        dorsal.append(Vector((x, y, zc + rz + dome)))
-        palmar.append(Vector((x, y, zc - rz - (0.0006 if is_center else 0.0))))
+    tgt_pts: list[Vector] = []
+    for i, pt in enumerate(src_pts):
+        acc = Vector((0.0, 0.0, 0.0))
+        for bname, w in w_canon[i].items():
+            acc += (bone_mats[bname] @ pt) * w
+        tgt_pts.append(acc)
 
-    # Radial & ulnar side midpoint vertices rounded slightly outward
-    out_r = 0.0048 if station_idx < 8 else 0.0022
-    out_u = 0.0048 if station_idx < 8 else 0.0020
-    r_mid = Vector((dorsal[0].x - out_r, dorsal[0].y, 0.5 * (dorsal[0].z + palmar[0].z)))
-    u_mid = Vector((dorsal[11].x + out_u, dorsal[11].y, 0.5 * (dorsal[11].z + palmar[11].z)))
-    return dorsal, u_mid, palmar, r_mid
+    # Localized Laplacian smoothing ONLY on wrist seam & thumb-base crease (never fingertips/knuckles)
+    neighbors: list[set[int]] = [set() for _ in range(len(tgt_pts))]
+    for face in faces:
+        n = len(face)
+        for idx in range(n):
+            a = face[idx]
+            b = face[(idx + 1) % n]
+            neighbors[a].add(b)
+            neighbors[b].add(a)
 
+    smooth_mask: list[float] = []
+    for i, pt in enumerate(tgt_pts):
+        wd = w_canon[i]
+        is_wrist_band = (-0.025 <= pt.y <= 0.020) and (
+            wd.get("forearm", 0.0) > 0.02 and wd.get("palm", 0.0) > 0.02
+        )
+        is_thumb_crease = (
+            pt.x < -0.022
+            and 0.015 <= pt.y <= 0.055
+            and wd.get("palm", 0.0) > 0.05
+            and wd.get("f1_mc", 0.0) > 0.05
+        )
+        smooth_mask.append(0.25 if (is_wrist_band or is_thumb_crease) else 0.0)
 
-def _make_oct_ring_from_frame(
-    center: Vector, x_ax: Vector, z_ax: Vector, rx: float, rz: float,
-    dorsal_flat: float = 0.0, palmar_flat: float = 0.0,
-) -> list[Vector]:
-    """Return 8 vertices around cross-section matching [top_L, top_C, top_R, side_R, bot_R, bot_C, bot_L, side_L]."""
-    c_diag = 0.72
-    pts = [
-        center - x_ax * (rx * c_diag) + z_ax * (rz * (c_diag - dorsal_flat)),   # 0: top_L
-        center + z_ax * (rz * (1.0 - dorsal_flat)),                            # 1: top_C
-        center + x_ax * (rx * c_diag) + z_ax * (rz * (c_diag - dorsal_flat)),   # 2: top_R
-        center + x_ax * rx,                                                    # 3: side_R
-        center + x_ax * (rx * c_diag) - z_ax * (rz * (c_diag - palmar_flat)),   # 4: bot_R
-        center - z_ax * (rz * (1.0 - palmar_flat)),                            # 5: bot_C
-        center - x_ax * (rx * c_diag) - z_ax * (rz * (c_diag - palmar_flat)),   # 6: bot_L
-        center - x_ax * rx,                                                    # 7: side_L
-    ]
-    return pts
+    for _ in range(3):
+        updated = list(tgt_pts)
+        for i, factor in enumerate(smooth_mask):
+            if factor <= 0.0 or not neighbors[i]:
+                continue
+            avg = Vector((0.0, 0.0, 0.0))
+            for nb in neighbors[i]:
+                avg += tgt_pts[nb]
+            avg /= float(len(neighbors[i]))
+            updated[i] = tgt_pts[i].lerp(avg, factor)
+        tgt_pts = updated
 
-
-def _bridge_loops(bm: bmesh.types.BMesh, loop_a: list[bmesh.types.BMVert], loop_b: list[bmesh.types.BMVert]) -> None:
-    n = len(loop_a)
-    for i in range(n):
-        j = (i + 1) % n
-        bm.faces.new((loop_a[i], loop_a[j], loop_b[j], loop_b[i]))
-
-
-def _cap_oct_loop_quads(bm: bmesh.types.BMesh, loop: list[bmesh.types.BMVert], apex: Vector, tangent: Vector, x_ax: Vector, z_ax: Vector, rx: float, rz: float, tag_fn) -> None:
-    """Cap an 8-vertex loop with a smooth rounded pure-quad dome."""
-    mid_ring: list[bmesh.types.BMVert] = []
-    ring_center = apex - tangent * (rz * 0.45)
-    for pt in _make_oct_ring_from_frame(ring_center, x_ax, z_ax, rx * 0.52, rz * 0.52):
-        v = bm.verts.new(pt)
-        tag_fn(v)
-        mid_ring.append(v)
-    _bridge_loops(bm, loop, mid_ring)
-
-    c = bm.verts.new(apex)
-    tag_fn(c)
-    bm.faces.new((mid_ring[7], mid_ring[0], mid_ring[1], c))
-    bm.faces.new((mid_ring[1], mid_ring[2], mid_ring[3], c))
-    bm.faces.new((mid_ring[3], mid_ring[4], mid_ring[5], c))
-    bm.faces.new((mid_ring[5], mid_ring[6], mid_ring[7], c))
+    return tgt_pts, faces, uvs, face_uvs, w_canon
 
 
 def _build_hand_mesh(hand: str, arm_obj: bpy.types.Object, col: bpy.types.Collection) -> bpy.types.Object:
     prefix = "lh" if hand == "LH" else "rh"
     sign_x = 1.0 if hand == "RH" else -1.0
     wrist = REST_WRIST_WORLD_MJ_M[hand]
-    rh_landmarks = _rh_skeleton_landmarks_m()
 
-    bm = bmesh.new()
-    # We track per-vertex group weights in a dict keyed by BMVert before converting to mesh
-    vert_weights: dict[bmesh.types.BMVert, dict[str, float]] = {}
+    tgt_pts_rh, raw_faces, uvs, raw_face_uvs, w_canon = _retarget_makehuman_rh_mesh()
 
-    def add_vert(pt_rh: Vector, weights: dict[str, float]) -> bmesh.types.BMVert:
-        pt_w = wrist + Vector((pt_rh.x * sign_x, pt_rh.y, pt_rh.z))
-        v = bm.verts.new(pt_w)
-        # Prefix bone names
-        vert_weights[v] = {f"{prefix}_{k}": float(val) for k, val in weights.items() if val > 1e-6}
-        return v
-
-    def palm_weights(pt_rh: Vector, station_idx: int, col_or_side: float) -> dict[str, float]:
-        y = pt_rh.y
-        x = pt_rh.x
-        if y < -0.020:
-            return {"forearm": 1.0}
-        if y < 0.015:
-            w_palm = _smoothstep((y - (-0.020)) / 0.035)
-            return {"forearm": 1.0 - w_palm, "palm": w_palm}
-        # Between y = 0.015 and y = 0.078: blend cmc4/cmc5 on ulnar palm, palm elsewhere
-        w_cmc4 = _smoothstep((x - 0.004) / 0.012) * (1.0 - _smoothstep((x - 0.026) / 0.010)) * _smoothstep((y - 0.018) / 0.020)
-        w_cmc5 = _smoothstep((x - 0.022) / 0.012) * _smoothstep((y - 0.018) / 0.020)
-        w_sum_cmc = min(1.0, w_cmc4 + w_cmc5)
-        w_palm = max(0.0, 1.0 - w_sum_cmc)
-        out = {"palm": w_palm, "cmc4": w_cmc4, "cmc5": w_cmc5}
-        if station_idx == 8:
-            # Slight knuckle crease blend onto proximal phalanx
-            if col_or_side <= 2:
-                f_bone = "f2_pp"
-            elif col_or_side <= 5:
-                f_bone = "f3_pp"
-            elif col_or_side <= 8:
-                f_bone = "f4_pp"
-            else:
-                f_bone = "f5_pp"
-            for k in list(out.keys()):
-                out[k] *= 0.80
-            out[f_bone] = 0.20
-        return out
-
-    # 1. Build the 9 palm/forearm rings (26 verts each)
-    rings: list[dict[str, object]] = []
-    for s in range(9):
-        d_pts, u_pt, p_pts, r_pt = _palm_ring_coords_rh(s)
-        d_verts = [add_vert(pt, palm_weights(pt, s, float(i))) for i, pt in enumerate(d_pts)]
-        u_vert = add_vert(u_pt, palm_weights(u_pt, s, 11.0))
-        p_verts = [add_vert(pt, palm_weights(pt, s, float(i))) for i, pt in enumerate(p_pts)]
-        r_vert = add_vert(r_pt, palm_weights(r_pt, s, 0.0))
-        loop26 = d_verts + [u_vert] + list(reversed(p_verts)) + [r_vert]
-        rings.append({"d": d_verts, "u": u_vert, "p": p_verts, "r": r_vert, "loop": loop26})
-
-    # Connect rings s = 0..7
-    radial_faces_to_remove: list[bmesh.types.BMFace] = []
-    for s in range(8):
-        la: list[bmesh.types.BMVert] = rings[s]["loop"]  # type: ignore[assignment]
-        lb: list[bmesh.types.BMVert] = rings[s + 1]["loop"]  # type: ignore[assignment]
-        for i in range(26):
-            j = (i + 1) % 26
-            face = bm.faces.new((la[i], la[j], lb[j], lb[i]))
-            # Radial wall faces between stations 4..6 (indices 24: p0->r, 25: r->d0)
-            if s in (4, 5) and i in (24, 25):
-                radial_faces_to_remove.append(face)
-
-    # Remove the 2x2 radial grid (and its orphaned center vertex r[5]) to open the 8-vertex thumb socket
-    for f in radial_faces_to_remove:
-        bm.faces.remove(f)
-    bm.verts.remove(rings[5]["r"])  # type: ignore[arg-type]
-
-    # 2. Extrude Thumb (f1) from the 8-vertex radial socket
-    # Boundary order around the opening looking outward from -X (counterclockwise outward normal):
-    # d[4]->d[5]->d[6]->r[6]->p[6]->p[5]->p[4]->r[4]
-    thumb_socket_loop: list[bmesh.types.BMVert] = [
-        rings[4]["d"][0],  # type: ignore[index]
-        rings[5]["d"][0],  # type: ignore[index]
-        rings[6]["d"][0],  # type: ignore[index]
-        rings[6]["r"],     # type: ignore[assignment]
-        rings[6]["p"][0],  # type: ignore[index]
-        rings[5]["p"][0],  # type: ignore[index]
-        rings[4]["p"][0],  # type: ignore[index]
-        rings[4]["r"],     # type: ignore[assignment]
+    # Mirror X and reverse polygon/UV winding for LH so outward normals remain consistent
+    pts_w = [
+        wrist + Vector((pt.x * sign_x, pt.y, pt.z))
+        for pt in tgt_pts_rh
     ]
-
-    # Wait: check winding of bridging `thumb_socket_loop` to the first thumb ring!
-    # In palm ring bridging: la[24]=p0 -> la[25]=r -> lb[25]=r_next -> lb[24]=p0_next,
-    # so outward normal of radial wall faces has edges d0[4]->d0[5]->d0[6]->r[6]->p0[6]->p0[5]->p0[4]->r[4]
-    # going CLOCKWISE when viewed from -X! So reversing or bridging (loop[i], loop[i+1], next[i+1], next[i])
-    # Wait: let's match vertex positions [top_L(prox), top_C(mid), top_R(dist), side_R(dist), bot_R(dist), bot_C(mid), bot_L(prox), side_L(prox)]!
-    # Look at thumb_socket_loop:
-    # 0=d[4] (dorsal prox), 1=d[5] (dorsal mid), 2=d[6] (dorsal dist), 3=r[6] (side dist),
-    # 4=p[6] (palmar dist), 5=p[5] (palmar mid), 6=p[4] (palmar prox), 7=r[4] (side prox)!
-    # When thumb extends toward -X/+Y, its local `side_L` = proximal (-Y / toward wrist), `side_R` = distal (+Y / toward index)!
-    # Let's verify: x_b = y_b x z_b points toward palm/distal (+Y/+X), so `-x_b` is proximal (`side_L`), `+x_b` is distal (`side_R`)!
-    # That matches indices 0..7 EXACTLY!
-    cmc1, mcp1, _ = rh_landmarks["f1_mc"]
-    _, ip1, _ = rh_landmarks["f1_pp"]
-    _, tip1, thumb_up = rh_landmarks["f1_dp"]
-
-    def extrude_segment_rings(
-        prev_loop: list[bmesh.types.BMVert],
-        stations: list[tuple[Vector, Vector, Vector, float, float, dict[str, float], float, float]],
-    ) -> tuple[list[bmesh.types.BMVert], Vector, Vector, Vector, float, float]:
-        cur = prev_loop
-        last_t = Vector((0, 1, 0))
-        last_x = Vector((1, 0, 0))
-        last_z = Vector((0, 0, 1))
-        last_rx, last_rz = 0.008, 0.007
-        for center_rh, tan_rh, up_rh, rx, rz, w_dict, df, pf in stations:
-            x_ax, y_ax, z_ax = _orthonormal_basis(tan_rh, up_rh)
-            pts = _make_oct_ring_from_frame(center_rh, x_ax, z_ax, rx, rz, df, pf)
-            nxt = [add_vert(p, w_dict) for p in pts]
-            _bridge_loops(bm, cur, nxt)
-            cur = nxt
-            last_t, last_x, last_z, last_rx, last_rz = y_ax, x_ax, z_ax, rx, rz
-        return cur, last_t, last_x, last_z, last_rx, last_rz
-
-    t_mc_tan = (mcp1 - cmc1).normalized()
-    t_pp_tan = (ip1 - mcp1).normalized()
-    t_dp_tan = (tip1 - ip1).normalized()
-    palm_up = Vector((0.0, 0.0, 1.0))
-    thumb_stations = [
-        # Smoothly flare forward & outward from the radial socket without folding behind r[6]
-        (Vector((-0.041, 0.038, -0.006)), t_mc_tan, palm_up.lerp(thumb_up, 0.30).normalized(), 0.0125, 0.0102, {"palm": 0.45, "f1_mc": 0.55}, 0.0, 0.0),
-        (cmc1.lerp(mcp1, 0.72) + Vector((-0.001, 0.002, 0.001)), t_mc_tan, palm_up.lerp(thumb_up, 0.70).normalized(), 0.0105, 0.0092, {"palm": 0.10, "f1_mc": 0.90}, 0.0, 0.0),
-        (mcp1, (t_mc_tan + t_pp_tan).normalized(), thumb_up, 0.0095, 0.0086, {"f1_mc": 0.50, "f1_pp": 0.50}, 0.0, 0.0),
-        (mcp1.lerp(ip1, 0.50), t_pp_tan, thumb_up, *_finger_section_radii(1, "pp", 0.5), {"f1_pp": 1.0}, 0.0, 0.0),
-        (ip1, (t_pp_tan + t_dp_tan).normalized(), thumb_up, 0.0087, 0.0080, {"f1_pp": 0.50, "f1_dp": 0.50}, 0.04, 0.0),
-        (ip1.lerp(tip1, 0.55), t_dp_tan, thumb_up, *_finger_section_radii(1, "dp", 0.55), {"f1_dp": 1.0}, 0.08, 0.02),
-        (tip1, t_dp_tan, thumb_up, *_finger_section_radii(1, "dp", 1.0), {"f1_dp": 1.0}, 0.12, 0.04),
-    ]
-    t_end_loop, t_tan, t_x, t_z, t_rx, t_rz = extrude_segment_rings(thumb_socket_loop, thumb_stations)
-    t_apex_rh = tip1 + t_tan * (PAD_RADIUS_M[1] * 0.85)
-    t_tan_w = Vector((t_tan.x * sign_x, t_tan.y, t_tan.z)).normalized()
-    t_x_w = Vector((t_x.x * sign_x, t_x.y, t_x.z)).normalized()
-    t_z_w = Vector((t_z.x * sign_x, t_z.y, t_z.z)).normalized()
-    t_apex_w = wrist + Vector((t_apex_rh.x * sign_x, t_apex_rh.y, t_apex_rh.z))
-    _cap_oct_loop_quads(
-        bm, t_end_loop, t_apex_w, t_tan_w, t_x_w, t_z_w, t_rx, t_rz,
-        lambda v: vert_weights.__setitem__(v, {f"{prefix}_f1_dp": 1.0}),
-    )
-
-    # 3. Build web saddles between F2-F3, F3-F4, F4-F5 at station 8, then extrude fingers 2..5
-    r8_d: list[bmesh.types.BMVert] = rings[8]["d"]  # type: ignore[assignment]
-    r8_p: list[bmesh.types.BMVert] = rings[8]["p"]  # type: ignore[assignment]
-    r8_r: bmesh.types.BMVert = rings[8]["r"]        # type: ignore[assignment]
-    r8_u: bmesh.types.BMVert = rings[8]["u"]        # type: ignore[assignment]
-
-    # Create inner web side midpoints for F2_ulnar, F3_radial, F3_ulnar, F4_radial, F4_ulnar, F5_radial
-    web_pairs = [
-        (2, 3, "palm", "palm", 0.0),
-        (5, 6, "palm", "cmc4", 0.5),
-        (8, 9, "cmc4", "cmc5", 1.0),
-    ]
-    web_side_verts: dict[int, bmesh.types.BMVert] = {}
-    for col_l, col_r, b_l, b_r, _ in web_pairs:
-        pl = 0.5 * (r8_d[col_l].co + r8_p[col_l].co)
-        pr = 0.5 * (r8_d[col_r].co + r8_p[col_r].co)
-        # Convert back to RH local for add_vert, nudging slightly outward/distal into web saddle
-        pl_rh = Vector(((pl.x - wrist.x) * sign_x - 0.0012, (pl.y - wrist.y) + 0.0015, pl.z - wrist.z))
-        pr_rh = Vector(((pr.x - wrist.x) * sign_x + 0.0012, (pr.y - wrist.y) + 0.0015, pr.z - wrist.z))
-        vl = add_vert(pl_rh, {b_l: 0.85, f"f{col_l // 3 + 2}_pp": 0.15})
-        vr = add_vert(pr_rh, {b_r: 0.85, f"f{col_r // 3 + 2}_pp": 0.15})
-        web_side_verts[col_l] = vl
-        web_side_verts[col_r] = vr
-        # Dorsal web quad & Palmar web quad
-        bm.faces.new((r8_d[col_l], r8_d[col_r], vr, vl))
-        bm.faces.new((vl, vr, r8_p[col_r], r8_p[col_l]))
-
-    # Now define each finger's 8-vertex socket at station 8
-    finger_sockets = {
-        2: ([r8_d[0], r8_d[1], r8_d[2], web_side_verts[2], r8_p[2], r8_p[1], r8_p[0], r8_r], "palm"),
-        3: ([r8_d[3], r8_d[4], r8_d[5], web_side_verts[5], r8_p[5], r8_p[4], r8_p[3], web_side_verts[3]], "palm"),
-        4: ([r8_d[6], r8_d[7], r8_d[8], web_side_verts[8], r8_p[8], r8_p[7], r8_p[6], web_side_verts[6]], "cmc4"),
-        5: ([r8_d[9], r8_d[10], r8_d[11], r8_u, r8_p[11], r8_p[10], r8_p[9], web_side_verts[9]], "cmc5"),
-    }
-
-    for f in (2, 3, 4, 5):
-        socket_loop, palm_parent = finger_sockets[f]
-        mcp, pip, _ = rh_landmarks[f"f{f}_pp"]
-        _, dip, _ = rh_landmarks[f"f{f}_mp"]
-        _, tip, _ = rh_landmarks[f"f{f}_dp"]
-        tan = Vector((0.0, 1.0, 0.0))
-
-        rx0, rz0 = _finger_section_radii(f, "pp", 0.0)
-        rx_pp_m, rz_pp_m = _finger_section_radii(f, "pp", 0.5)
-        rx_pip, rz_pip = _finger_section_radii(f, "pp", 1.0)
-        rx_mp_m, rz_mp_m = _finger_section_radii(f, "mp", 0.5)
-        rx_dip, rz_dip = _finger_section_radii(f, "mp", 1.0)
-        rx_dp_m, rz_dp_m = _finger_section_radii(f, "dp", 0.5)
-        rx_tip, rz_tip = _finger_section_radii(f, "dp", 1.0)
-
-        stations = [
-            (mcp + Vector((0.0, 0.004, 0.0)), tan, palm_up, rx0, rz0, {palm_parent: 0.45, f"f{f}_pp": 0.55}, 0.0, 0.0),
-            (mcp.lerp(pip, 0.52), tan, palm_up, rx_pp_m, rz_pp_m, {f"f{f}_pp": 1.0}, 0.0, 0.0),
-            (pip, tan, palm_up, rx_pip, rz_pip, {f"f{f}_pp": 0.50, f"f{f}_mp": 0.50}, 0.02, 0.0),
-            (pip.lerp(dip, 0.50), tan, palm_up, rx_mp_m, rz_mp_m, {f"f{f}_mp": 1.0}, 0.03, 0.0),
-            (dip, tan, palm_up, rx_dip, rz_dip, {f"f{f}_mp": 0.50, f"f{f}_dp": 0.50}, 0.05, 0.01),
-            (dip.lerp(tip, 0.55), tan, palm_up, rx_dp_m, rz_dp_m, {f"f{f}_dp": 1.0}, 0.09, 0.02),
-            (tip, tan, palm_up, rx_tip, rz_tip, {f"f{f}_dp": 1.0}, 0.13, 0.04),
-        ]
-        end_loop, f_tan, f_x, f_z, f_rx, f_rz = extrude_segment_rings(socket_loop, stations)
-        apex_rh = tip + Vector((0.0, PAD_RADIUS_M[f] * 0.90, 0.0))
-        f_tan_w = Vector((f_tan.x * sign_x, f_tan.y, f_tan.z)).normalized()
-        f_x_w = Vector((f_x.x * sign_x, f_x.y, f_x.z)).normalized()
-        f_z_w = Vector((f_z.x * sign_x, f_z.y, f_z.z)).normalized()
-        apex_w = wrist + Vector((apex_rh.x * sign_x, apex_rh.y, apex_rh.z))
-        _cap_oct_loop_quads(
-            bm, end_loop, apex_w, f_tan_w, f_x_w, f_z_w, f_rx, f_rz,
-            lambda v, fb=f: vert_weights.__setitem__(v, {f"{prefix}_f{fb}_dp": 1.0}),
-        )
-
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    bm.verts.ensure_lookup_table()
-    bm.faces.ensure_lookup_table()
-
-    # Check manifoldness of the base cage (only the open wrist cuff boundary at s=0 should have boundary edges)
-    non_manifold = [e for e in bm.edges if not e.is_manifold and not e.is_boundary]
-    if non_manifold:
-        raise RuntimeError(f"{hand} base cage has {len(non_manifold)} non-manifold interior edges")
+    if hand == "LH":
+        faces = [list(reversed(f)) for f in raw_faces]
+        face_uvs = [list(reversed(fuv)) for fuv in raw_face_uvs]
+    else:
+        faces = raw_faces
+        face_uvs = raw_face_uvs
 
     mesh_data = bpy.data.meshes.new(f"{hand}_MeshData")
-    bm.to_mesh(mesh_data)
+    mesh_data.from_pydata([tuple(p) for p in pts_w], [], faces)
 
-    # Map vertex weights by index from bm -> mesh_data
-    idx_weights: list[dict[str, float]] = [{} for _ in range(len(bm.verts))]
-    for v in bm.verts:
-        idx_weights[v.index] = vert_weights.get(v, {f"{prefix}_palm": 1.0})
+    # Validate manifold interior edges and recalculate normals cleanly
+    bm = bmesh.new()
+    bm.from_mesh(mesh_data)
+    non_manifold = [e for e in bm.edges if not e.is_manifold and not e.is_boundary]
+    if non_manifold:
+        bm.free()
+        raise RuntimeError(f"{hand} base mesh has {len(non_manifold)} non-manifold interior edges")
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(mesh_data)
     bm.free()
+
+    # Populate original MakeHuman UVMap before Subsurf so subdivision interpolates UVs smoothly
+    uv_layer = mesh_data.uv_layers.new(name="UVMap")
+    for poly, fuv in zip(mesh_data.polygons, face_uvs):
+        for li, uv_idx in zip(poly.loop_indices, fuv):
+            uv_layer.data[li].uv = uvs[uv_idx]
 
     mesh_obj = bpy.data.objects.new(f"{hand}_Mesh", mesh_data)
     col.objects.link(mesh_obj)
@@ -1320,14 +1178,15 @@ def _build_hand_mesh(hand: str, arm_obj: bpy.types.Object, col: bpy.types.Collec
     # Create canonical vertex groups in exact bone order and populate before subdivision
     for suffix in M_HAND_BONE_SUFFIXES:
         mesh_obj.vertex_groups.new(name=f"{prefix}_{suffix}")
-    for vi, wmap in enumerate(idx_weights):
-        for gname, wval in wmap.items():
-            mesh_obj.vertex_groups[gname].add([vi], wval, "REPLACE")
+    for vi, wmap in enumerate(w_canon):
+        for gsuffix, wval in wmap.items():
+            if wval > 1e-6:
+                mesh_obj.vertex_groups[f"{prefix}_{gsuffix}"].add([vi], float(wval), "REPLACE")
 
-    # Apply Catmull-Clark Subdivision Surface (levels=2) for smooth organic curves and joint interpolation
+    # Apply Catmull-Clark Subdivision Surface (levels=1) for smooth organic curves while keeping <5 MB
     subsurf = mesh_obj.modifiers.new(name="Subsurf", type="SUBSURF")
-    subsurf.levels = 2
-    subsurf.render_levels = 2
+    subsurf.levels = 1
+    subsurf.render_levels = 1
     subsurf.boundary_smooth = "PRESERVE_CORNERS"
     bpy.context.view_layer.objects.active = mesh_obj
     bpy.ops.object.modifier_apply(modifier=subsurf.name)
@@ -1348,29 +1207,62 @@ def _build_hand_mesh(hand: str, arm_obj: bpy.types.Object, col: bpy.types.Collec
             for gid, w in pairs:
                 mesh_obj.vertex_groups[gid].add([v.index], w / total, "REPLACE")
 
-    # Smooth shading
+    # Smooth shading & updated normals
     for poly in mesh_obj.data.polygons:
         poly.use_smooth = True
+    mesh_obj.data.update()
 
-    # UVMap (TEXCOORD_0) and wrist-fade vertex color attribute (COLOR_0)
-    uv_layer = mesh_obj.data.uv_layers.new(name="UVMap")
+    # Precompute inverse bone matrices & lengths for distal phalanx nail beds
+    dp_info: list[tuple[int, int, Matrix, float, float]] = []
+    for f in range(1, 6):
+        dp_name = f"{prefix}_f{f}_dp"
+        dp_bone = arm_obj.data.bones[dp_name]
+        gid = mesh_obj.vertex_groups[dp_name].index
+        dp_len = max(1e-6, (dp_bone.tail_local - dp_bone.head_local).length)
+        dp_info.append((f, gid, dp_bone.matrix_local.inverted(), dp_len, PAD_RADIUS_M[f]))
+
+    # Encode wrist-fade Alpha + anatomical palm/web AO + fingernail mask in COLOR_0 ("Color")
     color_attr = mesh_obj.data.color_attributes.new(name="Color", type="FLOAT_COLOR", domain="POINT")
     for v in mesh_obj.data.vertices:
+        x_rh = (v.co.x - wrist.x) * sign_x
         y_rel = v.co.y - wrist.y
         fade = _smoothstep((y_rel - (-0.175)) / 0.130)
-        color_attr.data[v.index].color = (1.0, 1.0, 1.0, fade)
 
-    for poly in mesh_obj.data.polygons:
-        for li in poly.loop_indices:
-            v = mesh_obj.data.vertices[mesh_obj.data.loops[li].vertex_index]
-            u = _clamp(((v.co.x - wrist.x) * sign_x + 0.075) / 0.145, 0.0, 1.0)
-            v_uv = _clamp((v.co.y - wrist.y + 0.180) / 0.345, 0.0, 1.0)
-            uv_layer.data[li].uv = (u, v_uv)
+        # 1. Palm-to-tip tonal luminosity gradient (richer palm, luminous fingers <= 0.95)
+        grad = _lerp(0.82, 0.95, _smoothstep((y_rel - 0.005) / 0.145))
+
+        # 2. Subtle palmar cavity & inter-finger web AO
+        n_w = v.normal
+        ao = 1.0
+        if n_w.z < -0.15:
+            ao *= _lerp(1.0, 0.84, _smoothstep((-n_w.z - 0.15) / 0.65))
+        if 0.055 <= y_rel <= 0.135 and -0.025 <= x_rh <= 0.040 and abs(n_w.x) > 0.45:
+            ao *= _lerp(1.0, 0.84, _smoothstep((abs(n_w.x) - 0.45) / 0.45))
+        base_shade = _clamp(grad * ao, 0.68, 0.95)
+
+        # 3. Sculpted dorsal fingernail highlight mask (0.98..1.00) in distal phalanx bone space
+        nail_mask = 0.0
+        v_weights = {g.group: g.weight for g in v.groups}
+        for _f, gid, m_inv, dp_len, r_pad in dp_info:
+            if v_weights.get(gid, 0.0) <= 0.35:
+                continue
+            p_loc = m_inv @ v.co
+            n_loc = (m_inv.to_3x3() @ n_w).normalized()
+            t_along = p_loc.y / dp_len
+            d_nail = math.sqrt(
+                (p_loc.x / (0.64 * r_pad)) ** 2 + ((t_along - 0.66) / 0.28) ** 2
+            )
+            shape = _smoothstep((1.08 - d_nail) / 0.24)
+            dorsal = _smoothstep((n_loc.z - 0.42) / 0.24) * _smoothstep((p_loc.z - 0.15 * r_pad) / (0.20 * r_pad))
+            nail_mask = max(nail_mask, shape * dorsal)
+
+        shade = _lerp(base_shade, 1.0, nail_mask)
+        color_attr.data[v.index].color = (shade, shade, shade, fade)
 
     mat = _make_material(
         f"M_Hand_{hand}",
         HAND_COLORS_RGBA[hand],
-        roughness=0.52,
+        roughness=0.48,
         alpha_attr="Color",
     )
     mesh_obj.data.materials.append(mat)

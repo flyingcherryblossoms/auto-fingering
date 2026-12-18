@@ -4,8 +4,9 @@
 
 ## Provenance and License
 
-- All meshes, rigs, weights, and keyboard geometry in `m-hand.blend` are procedurally authored from scratch by `services/hand_physics/blender_tools/build_m_hand_blend.py` using Blender `bpy` and `bmesh` APIs under the repository's Apache-2.0 license.
-- No external scans or non-commercial research assets (such as MANO, SMPL, or SMPL-X) are used.
+- The sculpted adult hand base mesh, clean quad topology, UVs, and initial skinning weights are adapted from the MakeHuman `hm08` assets (`base.obj`, `default.mhskel`, `default_weights.mhw`, vendored extract in `assets/hands/sources/makehuman_hm08_rhand_cc0.json`), released under **CC0 1.0 Universal (Public Domain)**.
+- The canonical 19-bone / 28-DOF M-hand armatures, anatomical retargeting, MuJoCo colliders, vertex-color shading attributes, and 88-key grand piano geometry in `m-hand.blend` are built via `services/hand_physics/blender_tools/build_m_hand_blend.py` under the repository's Apache-2.0 license.
+- No non-commercial research assets (such as MANO, SMPL, or SMPL-X) are used.
 
 ## Coordinate Contract
 

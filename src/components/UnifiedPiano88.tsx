@@ -432,6 +432,25 @@ export function UnifiedPiano88({
     activeProvider.setFocusSec?.(focusTimeSec);
   }, [activeProvider, focusTimeSec, postureIndex, scaffoldingHideTargets]);
 
+  const lastSimFrameRef = useRef<{ scoreDoc: ScoreDocument | null; frame: HandSimFrame | null }>({
+    scoreDoc: null,
+    frame: null,
+  });
+  if (
+    lastSimFrameRef.current.scoreDoc !== scoreDoc ||
+    scaffoldingHideTargets ||
+    activeProvider.status === "unavailable"
+  ) {
+    lastSimFrameRef.current = { scoreDoc, frame: null };
+  }
+  if (simFrame) {
+    lastSimFrameRef.current = { scoreDoc, frame: simFrame };
+  }
+  const renderSimFrame =
+    !scaffoldingHideTargets && activeProvider.status !== "unavailable"
+      ? (simFrame ?? lastSimFrameRef.current.frame)
+      : null;
+
   const simStatusSummary = useMemo(() => {
     if (!simFrame) return null;
     const invalidHands = new Set<Hand>();
@@ -1215,32 +1234,33 @@ export function UnifiedPiano88({
                   opacity={0.46}
                   pointerEvents="none"
                 >
-                  {simFrame &&
+                  {renderSimFrame &&
                     [displayFrame.lh, displayFrame.rh]
                       .sort((a, b) => {
                         const dz =
-                          simFrame.hands[a.hand].wristMm[2] - simFrame.hands[b.hand].wristMm[2];
+                          renderSimFrame.hands[a.hand].wristMm[2] -
+                          renderSimFrame.hands[b.hand].wristMm[2];
                         return Math.abs(dz) < 1 ? 0 : dz;
                       })
                       .map((p) => (
                         <HandOverlay
                           key={p.hand}
                           posture={p}
-                          simHand={simFrame.hands[p.hand]}
+                          simHand={renderSimFrame.hands[p.hand]}
                           dimmed={dim[p.hand]}
-                          visible={!simFrame.hands[p.hand].hidden && !p.isResting}
+                          visible={true}
                         />
                       ))}
                 </g>
               )}
             </svg>
 
-            {!scaffoldingHideTargets && activeProvider.status === "ready" && simFrame && (
+            {!scaffoldingHideTargets && activeProvider.status !== "unavailable" && renderSimFrame && (
               <ThreeHandOverlay
                 lhPosture={displayFrame.lh}
                 rhPosture={displayFrame.rh}
-                lhSim={simFrame.hands.LH}
-                rhSim={simFrame.hands.RH}
+                lhSim={renderSimFrame.hands.LH}
+                rhSim={renderSimFrame.hands.RH}
                 lhDimmed={dimLh}
                 rhDimmed={dimRh}
                 viewBoxTop={viewBoxTop}

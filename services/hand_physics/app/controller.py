@@ -227,7 +227,7 @@ def make_resting_qpos(rig: HandRigIndices, wrist_tx_override: float | None = Non
     q[3:6] = [0.0, 0.0, 0.0]
     q[6:12] = [0.08, 0.12, -0.10, 0.10, 0.15, 0.15]
     for f_i, base in enumerate((12, 16, 20, 24), start=2):
-        q[base : base + 4] = [_INACTIVE_ABD_RAD[f_i], -0.15, 0.55, 0.28]
+        q[base : base + 4] = [_INACTIVE_ABD_RAD[f_i], -0.14, 0.72, 0.38]
     return np.clip(q, rig.q_lo, rig.q_hi)
 
 
@@ -360,7 +360,7 @@ def _make_nominal_playing_qpos(
         q[2] = 0.062
     elif wide_span:
         q[1] = 0.252
-        q[2] = 0.056
+        q[2] = 0.060 if len(notes) <= 2 else 0.056
     else:
         q[1] = 0.265
         q[2] = 0.058
@@ -381,7 +381,7 @@ def _make_nominal_playing_qpos(
         # Pronate slightly toward f4/f5 (-roll lowers outer fingers) on wide multi-note shapes.
         roll_nom = -0.06
 
-    pitch_nom = 0.12 if black_thumb_with_white else (0.14 if mixed_outer_black else (0.11 if has_black else 0.10))
+    pitch_nom = 0.12 if black_thumb_with_white else (0.14 if mixed_outer_black else (0.11 if has_black else (0.04 if (wide_span and len(notes) <= 2) else 0.10)))
     need_yaw = black_thumb_with_white and wide_span and span_semitones >= 7 and any(f == 3 for f, _ in notes)
     yaw_nom = -0.06 if (span_semitones >= 13 and has_black and any(not is_black_key(m) and f == 1 for f, m in notes)) else (0.12 if need_yaw else 0.0)
     q[3:6] = [roll_nom, pitch_nom, yaw_nom]
@@ -453,7 +453,7 @@ class HandIKSolver:
             and any(f == 1 and is_black_key(m) for f, m in notes)
             and any(f in (4, 5) and is_black_key(m) for f, m in notes)
         )
-        w_z_reg = 110.0 if len(notes) <= 1 else (45.0 if both_outer_black_mixed else (24.0 if (has_black and any(not is_black_key(m) for _, m in notes)) else 45.0))
+        w_z_reg = 110.0 if len(notes) <= 1 else (120.0 if (wide_span and not has_black and len(notes) <= 2) else (45.0 if both_outer_black_mixed else (24.0 if (has_black and any(not is_black_key(m) for _, m in notes)) else 45.0)))
         w_reg = np.full(28, 0.008, dtype=float)
         wide_black_thumb_f3 = (
             span_semitones >= 7
@@ -472,7 +472,7 @@ class HandIKSolver:
         w_reg[0:3] = [0.005, 0.35 if wide_black_thumb_f3 else 0.06, w_z_reg]
         w_reg[3:6] = [
             0.85 if wide_white_thumb_black else (0.55 if (wide_black_thumb_f3 or short_black_thumb_f2) else (0.65 if both_outer_black_mixed else (0.42 if (len(notes) >= 4 and has_black) else 0.18))),
-            0.70 if (both_outer_black_mixed and len(notes) >= 3) else (0.85 if short_black_thumb_f2 else 0.08),
+            0.70 if (both_outer_black_mixed and len(notes) >= 3) else (0.85 if short_black_thumb_f2 else (0.95 if (wide_span and not has_black and len(notes) <= 2) else 0.08)),
             0.65 if (wide_white_thumb_black or (both_outer_black_mixed and len(notes) >= 3)) else (0.25 if wide_span else 0.18),
         ]
         # Free palm arch cupping (cmc4/5) and thumb CMC1 saddle opposition to optimize hand span
@@ -503,20 +503,24 @@ class HandIKSolver:
                     base = 12 + (f - 2) * 4
                     w_reg[base + 1] = 0.80
                     tight_curl = has_black and not any(not is_black_key(m) for _, m in notes)
-                    pip_rest = 1.22 if tight_curl else 0.42
-                    dip_rest = 0.62 if tight_curl else 0.22
+                    compact_white = (not has_black) and (not wide_span) and len(notes) <= 2
+                    wide_white_pair = (not has_black) and wide_span and len(notes) <= 2
+                    pip_rest = 1.22 if tight_curl else (0.62 if compact_white else (0.86 if wide_white_pair else 0.52))
+                    dip_rest = 0.62 if tight_curl else (0.34 if compact_white else (0.46 if wide_white_pair else 0.28))
+                    mcp_nom = -0.50 if compact_white else (-0.44 if wide_white_pair else -0.53)
                     if f == 5:
                         abd_f5 = 0.52 if (4 in finger_targets and wide_span) else (0.35 if 4 in finger_targets else _INACTIVE_ABD_RAD[f])
-                        q_nom[base : base + 4] = [abd_f5, -0.52, pip_rest, dip_rest]
+                        q_nom[base : base + 4] = [abd_f5, mcp_nom, pip_rest, dip_rest]
                         if 4 in finger_targets:
                             w_reg[base] = 1.5
                     elif f == 4:
-                        abd_f4 = 0.36 if (3 in finger_targets and wide_span) else (0.22 if 3 in finger_targets else (0.02 if wide_span else _INACTIVE_ABD_RAD[f]))
-                        q_nom[base : base + 4] = [abd_f4, -0.52, pip_rest, dip_rest]
+                        abd_f4 = 0.36 if (3 in finger_targets and wide_span) else (0.22 if 3 in finger_targets else (0.05 if wide_white_pair else (0.02 if wide_span else _INACTIVE_ABD_RAD[f])))
+                        q_nom[base : base + 4] = [abd_f4, mcp_nom, pip_rest, dip_rest]
                         if 3 in finger_targets:
                             w_reg[base] = 1.5
                     else:
-                        q_nom[base : base + 4] = [_INACTIVE_ABD_RAD[f], -0.50, 1.24 if tight_curl else 0.46, dip_rest]
+                        abd_f23 = (-0.04 if (wide_white_pair and f == 2) else _INACTIVE_ABD_RAD[f])
+                        q_nom[base : base + 4] = [abd_f23, mcp_nom, 1.24 if tight_curl else (0.64 if compact_white else (0.88 if wide_white_pair else 0.54)), dip_rest]
 
         mujoco.mj_resetData(self.model, self.d_ik)
         base_w_tip = np.array([4200.0, 3200.0, 5200.0], dtype=float)
