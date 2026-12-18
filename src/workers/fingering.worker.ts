@@ -1,6 +1,10 @@
 import type { FingeringPrior } from "../domain/types";
 import { getCachedPrior, loadPrior } from "../prior/loader";
-import { checkRemoteServiceHealth, fetchStructuredRemotePrior } from "../prior/remoteService";
+import {
+  checkRemoteServiceHealth,
+  fetchStructuredRemotePrior,
+  getCachedRemotePriorForScore,
+} from "../prior/remoteService";
 import { applyAnchorOverridesToSlices, localResolveFingering } from "../solver/localResolve";
 import { solveFingering } from "../solver/solveFingering";
 import type { WorkerRequest, WorkerResponse } from "./protocol";
@@ -92,16 +96,27 @@ export async function handleWorkerRequestAsync(
         }
         return handleWorkerRequest(req);
       }
-      const effectiveSlices =
-        req.type === "local-resolve"
-          ? applyAnchorOverridesToSlices(
-              req.onsetSlices,
-              req.anchors,
-              req.removedRawAnchorUids ?? [],
-              Boolean(req.ignoreExistingFingerings)
-            )
-          : req.onsetSlices;
-      const prior = await fetchStructuredRemotePrior(effectiveSlices, {
+      if (req.type === "local-resolve") {
+        if (req.override?.mode === "pinOnly") {
+          return handleWorkerRequest(req, null);
+        }
+        const effectiveSlices = applyAnchorOverridesToSlices(
+          req.onsetSlices,
+          req.anchors,
+          req.removedRawAnchorUids ?? [],
+          Boolean(req.ignoreExistingFingerings)
+        );
+        const cachedPrior = await getCachedRemotePriorForScore(effectiveSlices, {
+          ignoreExistingFingerings: req.ignoreExistingFingerings,
+        });
+        const prior =
+          cachedPrior ??
+          (await fetchStructuredRemotePrior(effectiveSlices, {
+            ignoreExistingFingerings: req.ignoreExistingFingerings,
+          }));
+        return handleWorkerRequest(req, prior);
+      }
+      const prior = await fetchStructuredRemotePrior(req.onsetSlices, {
         ignoreExistingFingerings: req.ignoreExistingFingerings,
       });
       return handleWorkerRequest(req, prior);

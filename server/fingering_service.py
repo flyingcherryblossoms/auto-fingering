@@ -1,7 +1,17 @@
-"""Local FastAPI PyTorch inference service for V2.3 structured piano fingering ensemble."""
+"""PyTorch inference engine for V2.9 structured piano fingering ensemble.
+
+Supports both:
+- On-demand one-shot CLI execution (`python3 server/fingering_service.py --oneshot ...`)
+  requiring only `torch` and `numpy`, exiting immediately after inference with zero
+  resident memory overhead.
+- Optional FastAPI HTTP server (`uvicorn server.fingering_service:app`) when `fastapi`
+  and `uvicorn` are installed.
+"""
 
 from __future__ import annotations
 
+import argparse
+import gc
 import hashlib
 import json
 import os
@@ -10,13 +20,12 @@ import threading
 import time
 from collections import OrderedDict
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import torch
-from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel, Field
 
 ROOT = Path(__file__).resolve().parents[1]
 V2_PY_DIR = ROOT / "python" / "fingering_v2"
@@ -36,37 +45,83 @@ from models.heads import compute_pair_rel_features  # noqa: E402
 from predict_eval import _apply_motif_pooling, blend_ar_marginals_np, load_any_checkpoint  # noqa: E402
 from train import predict_full_sequence  # noqa: E402
 
-CACHE_CAPACITY = 16
+CACHE_CAPACITY = 6
 
 
 def _to_pmi_matrix(mat25: np.ndarray) -> np.ndarray:
-    m = mat25.astype(np.float64).reshape(-1, 5, 5)
+    m = mat25.astype(np.float32, copy=False).reshape(-1, 5, 5)
     m = m - m.mean(axis=-1, keepdims=True)
     m = m - m.mean(axis=-2, keepdims=True)
     return m.reshape(-1, 25)
 
 
 def select_device() -> torch.device:
+    """Default to MPS/CPU for low-memory interactive inference; opt into CUDA via FINGERING_DEVICE=cuda."""
     forced = (os.environ.get("FINGERING_DEVICE") or "").strip().lower()
     if forced:
         return torch.device(forced)
     if hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
         return torch.device("mps")
-    if torch.cuda.is_available():
-        return torch.device("cuda:0")
     return torch.device("cpu")
 
 
-class HandPredictRequest(BaseModel):
-    hand: str = Field(..., pattern="^(RH|LH)$")
-    sec: float = Field(..., gt=0)
+def _configure_cpu_threads(device: torch.device) -> None:
+    if device.type != "cpu":
+        return
+    if os.environ.get("TORCH_NUM_THREADS") or os.environ.get("OMP_NUM_THREADS"):
+        return
+    # Avoid spawning dozens of OpenMP thread arenas on high-core hosts for tiny 9 MB sequence models.
+    target = min(4, max(1, os.cpu_count() or 4))
+    try:
+        torch.set_num_threads(target)
+    except RuntimeError:
+        pass
+
+
+@dataclass
+class HandRequestData:
+    hand: str
+    sec: float
     notes: list[list[float]]
     anchors: list[int] | None = None
     other_hand_notes: list[list[float]] | None = None
 
 
-class PredictRequest(BaseModel):
-    hands: list[HandPredictRequest]
+def parse_hand_request(raw: Any) -> HandRequestData:
+    if isinstance(raw, HandRequestData):
+        return raw
+    if hasattr(raw, "hand") and hasattr(raw, "sec") and hasattr(raw, "notes"):
+        return HandRequestData(
+            hand=str(raw.hand),
+            sec=float(raw.sec),
+            notes=list(raw.notes),
+            anchors=list(raw.anchors) if raw.anchors is not None else None,
+            other_hand_notes=list(raw.other_hand_notes) if raw.other_hand_notes is not None else None,
+        )
+    if not isinstance(raw, dict):
+        raise ValueError("Each hand entry must be a JSON object")
+    hand = str(raw.get("hand") or "")
+    if hand not in ("RH", "LH"):
+        raise ValueError(f"Invalid hand value: {hand!r} (expected 'RH' or 'LH')")
+    sec = float(raw.get("sec", 0))
+    if not (sec > 0):
+        raise ValueError(f"Invalid sec value: {sec!r} (expected > 0)")
+    notes = raw.get("notes")
+    if not isinstance(notes, list):
+        raise ValueError("Hand 'notes' must be a list")
+    anchors = raw.get("anchors")
+    other_hand_notes = raw.get("other_hand_notes")
+    return HandRequestData(
+        hand=hand,
+        sec=sec,
+        notes=notes,
+        anchors=anchors if isinstance(anchors, list) else None,
+        other_hand_notes=other_hand_notes if isinstance(other_hand_notes, list) else None,
+    )
+
+
+def resolve_model_dir(model_dir: Path | str | None = None) -> Path:
+    return Path(model_dir or os.environ.get("FINGERING_MODEL_DIR") or (ROOT / "models" / "local-service"))
 
 
 def _sha_json(obj: Any) -> str:
@@ -99,6 +154,7 @@ class EnsembleServiceState:
         self._pred_cache: OrderedDict[str, dict[str, Any]] = OrderedDict()
 
     def load(self) -> None:
+        _configure_cpu_threads(self.device)
         manifest_path = self.model_dir / "manifest.json"
         if not manifest_path.exists():
             raise FileNotFoundError(f"Missing model manifest: {manifest_path}")
@@ -134,8 +190,9 @@ class EnsembleServiceState:
                 self.base_models.append((model, w, temp))
         if not self.base_models:
             raise RuntimeError(f"No base models loaded from {manifest_path}")
+        gc.collect()
 
-    def _get_or_encode(self, hand_req: HandPredictRequest) -> tuple[str, dict[str, np.ndarray], np.ndarray | None]:
+    def _get_or_encode(self, hand_req: HandRequestData) -> tuple[str, dict[str, np.ndarray], np.ndarray | None]:
         score_key = _sha_json(
             [hand_req.hand, round(hand_req.sec, 8), hand_req.notes, hand_req.other_hand_notes]
         )
@@ -170,8 +227,8 @@ class EnsembleServiceState:
         )
         return score_key, base_enc, anc
 
-    @torch.no_grad()
-    def predict_hand(self, hand_req: HandPredictRequest) -> tuple[dict[str, Any], bool]:
+    @torch.inference_mode()
+    def predict_hand(self, hand_req: HandRequestData) -> tuple[dict[str, Any], bool]:
         if not hand_req.notes:
             return {"unary": [], "marg_log_probs": [], "voice_pairs": [], "intra_pairs": []}, True
 
@@ -189,11 +246,11 @@ class EnsembleServiceState:
         order = enc["order"]
         inv_order = np.argsort(order)
         ens_order = 2 if any(getattr(m, "crf_order", 1) == 2 for m, _, _ in self.base_models + self.refiners) else 1
-        lg_total = np.zeros((n, 125 if ens_order == 2 else 25), dtype=np.float64)
+        lg_total = np.zeros((n, 125 if ens_order == 2 else 25), dtype=np.float32)
         voice_u, voice_v = enc["voice_u"], enc["voice_v"]
         intra_u, intra_v = enc["intra_u"], enc["intra_v"]
-        vp_total = np.zeros((len(voice_u), 25), dtype=np.float64)
-        ip_total = np.zeros((len(intra_u), 25), dtype=np.float64)
+        vp_total = np.zeros((len(voice_u), 25), dtype=np.float32)
+        ip_total = np.zeros((len(intra_u), 25), dtype=np.float32)
 
         w_sum = sum(w for _, w, _ in self.base_models)
         black_t = torch.from_numpy(enc["x"][:, 1]).to(self.device)
@@ -310,9 +367,10 @@ class EnsembleServiceState:
             for idx, (u, v) in enumerate(zip(intra_u, intra_v))
         ]
 
+        marg_list = marg_orig.round(5).tolist()
         result = {
-            "unary": marg_orig.round(5).tolist(),
-            "marg_log_probs": marg_orig.round(5).tolist(),
+            "unary": marg_list,
+            "marg_log_probs": marg_list,
             "voice_pairs": voice_pairs,
             "intra_pairs": intra_pairs,
         }
@@ -322,9 +380,57 @@ class EnsembleServiceState:
                 self._pred_cache.popitem(last=False)
         return result, False
 
+    def predict_hands(self, hands: list[Any]) -> dict[str, Any]:
+        t0 = time.perf_counter()
+        results_by_hand: dict[str, Any] = {}
+        cache_hits = 0
+        for raw_req in hands:
+            h_req = parse_hand_request(raw_req)
+            res, hit = self.predict_hand(h_req)
+            results_by_hand[h_req.hand] = res
+            if hit:
+                cache_hits += 1
+        return {
+            "hands": results_by_hand,
+            "use_marginals": self.use_marginals,
+            "structured_weights": self.structured_weights,
+            "inference_ms": round((time.perf_counter() - t0) * 1000.0, 2),
+            "cache_hits": cache_hits,
+            "device": str(self.device),
+            "version": self.manifest.get("version", "v2.9"),
+        }
 
-def create_app(model_dir: Path | None = None) -> FastAPI:
-    resolved_dir = Path(os.environ.get("FINGERING_MODEL_DIR") or model_dir or (ROOT / "models" / "local-service"))
+
+def run_oneshot_predict(payload: dict[str, Any], model_dir: Path | str | None = None) -> dict[str, Any]:
+    """Run one-shot ensemble inference for a single request payload and return JSON-ready output."""
+    if not isinstance(payload, dict) or not isinstance(payload.get("hands"), list):
+        raise ValueError("Request payload must be a JSON object with a 'hands' list")
+    resolved_dir = resolve_model_dir(model_dir)
+    t_load0 = time.perf_counter()
+    state = EnsembleServiceState(resolved_dir, select_device())
+    state.load()
+    load_ms = round((time.perf_counter() - t_load0) * 1000.0, 2)
+    result = state.predict_hands(payload["hands"])
+    result["load_ms"] = load_ms
+    result["mode"] = "on-demand"
+    return result
+
+
+def create_app(model_dir: Path | None = None) -> Any:
+    from fastapi import FastAPI, HTTPException
+    from pydantic import BaseModel, Field
+
+    class HandPredictRequest(BaseModel):
+        hand: str = Field(..., pattern="^(RH|LH)$")
+        sec: float = Field(..., gt=0)
+        notes: list[list[float]]
+        anchors: list[int] | None = None
+        other_hand_notes: list[list[float]] | None = None
+
+    class PredictRequest(BaseModel):
+        hands: list[HandPredictRequest]
+
+    resolved_dir = resolve_model_dir(model_dir)
     state = EnsembleServiceState(resolved_dir, select_device())
 
     @asynccontextmanager
@@ -363,23 +469,62 @@ def create_app(model_dir: Path | None = None) -> FastAPI:
                     status_code=503,
                     detail=f"No ensemble weights loaded in {state.model_dir}. Run scripts/fingering/download_weights.py first.",
                 )
-        t0 = time.perf_counter()
-        results_by_hand: dict[str, Any] = {}
-        cache_hits = 0
-        for h_req in req.hands:
-            res, hit = state.predict_hand(h_req)
-            results_by_hand[h_req.hand] = res
-            if hit:
-                cache_hits += 1
-        return {
-            "hands": results_by_hand,
-            "use_marginals": state.use_marginals,
-            "structured_weights": state.structured_weights,
-            "inference_ms": round((time.perf_counter() - t0) * 1000.0, 2),
-            "cache_hits": cache_hits,
-        }
+        return state.predict_hands(req.hands)
 
     return app
 
 
-app = create_app()
+def _cli_main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="One-shot PyTorch piano fingering inference CLI.")
+    parser.add_argument("--oneshot", action="store_true", help="Run a single prediction and exit immediately.")
+    parser.add_argument("--health", action="store_true", help="Print model manifest & device info and exit.")
+    parser.add_argument("--model-dir", type=str, default=None, help="Directory containing manifest.json and .pt files.")
+    parser.add_argument("--input", type=str, default="-", help="Input JSON path (default: stdin '-').")
+    parser.add_argument("--output", type=str, default="-", help="Output JSON path (default: stdout '-').")
+    args = parser.parse_args(argv)
+
+    resolved_dir = resolve_model_dir(args.model_dir)
+    if args.health:
+        manifest_path = resolved_dir / "manifest.json"
+        if not manifest_path.exists():
+            print(json.dumps({"ok": False, "error": f"Missing model manifest: {manifest_path}"}))
+            return 1
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        models = manifest.get("models", [])
+        out = {
+            "ok": len(models) > 0,
+            "mode": "on-demand",
+            "version": manifest.get("version", "v2.9"),
+            "device": str(select_device()),
+            "models": len(models),
+            "use_marginals": bool(manifest.get("use_marginals", True)),
+            "use_tta": bool(manifest.get("use_tta", True)),
+        }
+        print(json.dumps(out, ensure_ascii=True))
+        return 0 if out["ok"] else 1
+
+    raw_text = (
+        sys.stdin.read()
+        if args.input == "-"
+        else Path(args.input).read_text(encoding="utf-8")
+    )
+    payload = json.loads(raw_text)
+    result = run_oneshot_predict(payload, model_dir=resolved_dir)
+    encoded = json.dumps(result, separators=(",", ":"), ensure_ascii=True)
+    if args.output == "-":
+        sys.stdout.write(encoded)
+        sys.stdout.flush()
+    else:
+        out_path = Path(args.output)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(encoded, encoding="utf-8")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(_cli_main())
+
+try:
+    app = create_app()
+except ImportError:
+    app = None

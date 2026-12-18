@@ -6,8 +6,10 @@ import { DEFAULT_HAND_SPAN_PROFILE } from "../src/domain/types";
 import { buildPriorTableForSlices } from "../src/prior/lumikeyAdapter";
 import {
   clearRemotePriorCache,
+  clearRemotePriorCacheAsync,
   fetchStructuredRemotePrior,
 } from "../src/prior/remoteService";
+import { IDBFactory } from "fake-indexeddb";
 import { handleWorkerRequestAsync } from "../src/workers/fingering.worker";
 
 function makeRemoteTestDoc() {
@@ -126,14 +128,10 @@ describe("remoteService structured prior client", () => {
           hands: Array<{ hand: string; anchors?: number[] }>;
         };
         predictBodies.push(parsed);
-        const rhReq = parsed.hands.find(h => h.hand === "RH");
-        const rhAnchor = rhReq?.anchors?.[0] ?? 0;
         const vpRh = new Array(25).fill(-10);
-        if (rhAnchor === 3) {
-          vpRh[(3 - 1) * 5 + (5 - 1)] = 15;
-        } else {
-          vpRh[(2 - 1) * 5 + (4 - 1)] = 15;
-        }
+        // Favor 2->4 unconditionally, and 3->5 when note 0 is pinned to finger 3.
+        vpRh[(2 - 1) * 5 + (4 - 1)] = 15;
+        vpRh[(3 - 1) * 5 + (5 - 1)] = 15;
         const ipLh = new Array(25).fill(-10);
         ipLh[(5 - 1) * 5 + (2 - 1)] = 15;
         return {
@@ -216,6 +214,7 @@ describe("remoteService structured prior client", () => {
         expect(solved.result.fingerByNoteUid[lhHigh.noteUid]).toBe(2);
       }
 
+      const predictCountAfterFullSolve = predictBodies.length;
       const localResolved = await handleWorkerRequestAsync({
         type: "local-resolve",
         requestId: 5,
@@ -229,11 +228,32 @@ describe("remoteService structured prior client", () => {
         lambda: 1.0,
       });
       expect("ok" in localResolved && localResolved.ok).toBe(true);
-      expect(predictBodies.at(-1)?.hands.find(h => h.hand === "RH")?.anchors).toEqual([3, 0]);
+      // Local anchor edits reuse the cached score prior without re-invoking backend inference.
+      expect(predictBodies.length).toBe(predictCountAfterFullSolve);
       if ("ok" in localResolved && localResolved.ok && "result" in localResolved) {
         expect(localResolved.result.priorUsed).toBe(true);
         expect(localResolved.result.fingerByNoteUid[rh0.noteUid]).toBe(3);
         expect(localResolved.result.fingerByNoteUid[rh1.noteUid]).toBe(5);
+      }
+
+      // pinOnly overrides never need backend inference even on a cold cache.
+      clearRemotePriorCache();
+      const pinOnlyResolved = await handleWorkerRequestAsync({
+        type: "local-resolve",
+        requestId: 55,
+        onsetSlices: doc.onsetSlices,
+        profile: DEFAULT_HAND_SPAN_PROFILE,
+        priorFingerByNoteUid: "ok" in solved && solved.ok && "result" in solved ? solved.result.fingerByNoteUid : {},
+        targetNoteUid: rh0.noteUid,
+        override: { finger: 1, mode: "pinOnly" },
+        anchors: { [rh0.noteUid]: { finger: 1, mode: "pinOnly" } },
+        priorMode: "local-service",
+        lambda: 1.0,
+      });
+      expect("ok" in pinOnlyResolved && pinOnlyResolved.ok).toBe(true);
+      expect(predictBodies.length).toBe(predictCountAfterFullSolve);
+      if ("ok" in pinOnlyResolved && pinOnlyResolved.ok && "result" in pinOnlyResolved) {
+        expect(pinOnlyResolved.result.fingerByNoteUid[rh0.noteUid]).toBe(1);
       }
 
       clearRemotePriorCache();
@@ -256,8 +276,86 @@ describe("remoteService structured prior client", () => {
     }
   });
 
-  it("defaults DEFAULT_PRIOR_MODE to local-service when VITE_BUNDLE_PRIOR=0", async () => {
+  it("persists remote priors in IndexedDB across module reloads and invalidates on model fingerprint change", async () => {
+    const fakeIdb = new IDBFactory();
+    vi.stubGlobal("indexedDB", fakeIdb);
+    await clearRemotePriorCacheAsync();
+    const doc = makeRemoteTestDoc();
+    let currentFp = "fp-v1";
+    let predictCalls = 0;
+
+    const mockFetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/health")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ ok: true, mode: "on-demand", model_fingerprint: currentFp }),
+        } as unknown as Response;
+      }
+      predictCalls += 1;
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          model_fingerprint: currentFp,
+          hands: {
+            RH: {
+              unary: [[0, 1, 0, 0, 0], [0, 0, 1, 0, 0]],
+              marg_log_probs: [[0, 1, 0, 0, 0], [0, 0, 1, 0, 0]],
+              voice_pairs: [],
+              intra_pairs: [],
+            },
+            LH: {
+              unary: [[0, 0, 0, 0, 1], [1, 0, 0, 0, 0]],
+              marg_log_probs: [[0, 0, 0, 0, 1], [1, 0, 0, 0, 0]],
+              voice_pairs: [],
+              intra_pairs: [],
+            },
+          },
+          structured_weights: { unary: 1, transition: 0, intraChord: 0.25, chordTuple: 0, ergonomic: 0.008 },
+        }),
+      } as unknown as Response;
+    }) as unknown as typeof fetch;
+
+    try {
+      await fetchStructuredRemotePrior(doc.onsetSlices, { fetchFn: mockFetch });
+      expect(predictCalls).toBe(1);
+
+      // Simulate page refresh by re-importing remoteService with fresh in-memory Maps.
+      vi.resetModules();
+      const freshMod = await import("../src/prior/remoteService");
+      await freshMod.fetchStructuredRemotePrior(doc.onsetSlices, { fetchFn: mockFetch });
+      // Served from IndexedDB without calling /predict again.
+      expect(predictCalls).toBe(1);
+
+      // Simulate model weights update reported by /health -> cache invalidates and re-fetches.
+      currentFp = "fp-v2";
+      const health = await freshMod.checkRemoteServiceHealth(undefined, mockFetch);
+      expect(health.modelFingerprint).toBe("fp-v2");
+      vi.resetModules();
+      const afterUpgradeMod = await import("../src/prior/remoteService");
+      await afterUpgradeMod.checkRemoteServiceHealth(undefined, mockFetch);
+      await afterUpgradeMod.fetchStructuredRemotePrior(doc.onsetSlices, { fetchFn: mockFetch });
+      expect(predictCalls).toBe(2);
+    } finally {
+      await clearRemotePriorCacheAsync();
+      vi.unstubAllGlobals();
+      vi.resetModules();
+    }
+  });
+
+  it("defaults DEFAULT_PRIOR_MODE to local-service", async () => {
     vi.resetModules();
+    vi.stubEnv("VITE_BUNDLE_PRIOR", "1");
+    try {
+      const typesMod = await import("../src/prior/types");
+      expect(typesMod.isBundledPriorDisabled()).toBe(false);
+      expect(typesMod.DEFAULT_PRIOR_MODE).toBe("local-service");
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
     vi.stubEnv("VITE_BUNDLE_PRIOR", "0");
     try {
       const typesMod = await import("../src/prior/types");

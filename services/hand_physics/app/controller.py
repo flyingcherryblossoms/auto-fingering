@@ -10,6 +10,12 @@ import numpy as np
 import osqp
 from scipy import sparse
 
+try:
+    osqp.OSQP(algebra="builtin")
+    _OSQP_KWARGS: dict[str, object] = {"algebra": "builtin"}
+except TypeError:
+    _OSQP_KWARGS = {}
+
 from .protocol import (
     HAND_SIM_KEY_COUNT,
     HAND_SIM_MAX_MIDI,
@@ -415,6 +421,10 @@ class HandIKSolver:
             ],
             tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray],
         ] = {}
+        self._layered_cache: dict[
+            tuple[object, ...],
+            tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray],
+        ] = {}
 
     def solve_ik(
         self,
@@ -656,7 +666,7 @@ class HandIKSolver:
             l_bound = np.maximum(-0.25, rig.q_lo - q_cur)
             u_bound = np.minimum(0.25, rig.q_hi - q_cur)
 
-            prob = osqp.OSQP()
+            prob = osqp.OSQP(**_OSQP_KWARGS)
             prob.setup(
                 P=P,
                 q=g,

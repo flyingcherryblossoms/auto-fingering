@@ -8,8 +8,10 @@ import math
 import threading
 import time
 from typing import Iterable, Sequence
+import zlib
 
 import numpy as np
+from pydantic import TypeAdapter
 
 from .protocol import (
     HAND_SIM_KEY_COUNT,
@@ -33,22 +35,67 @@ from .simulator import (
 )
 
 DEFAULT_WINDOW_SIZE_SEC: float = 1.0
-DEFAULT_MAX_CACHED_SCORES: int = 16
+DEFAULT_MAX_CACHED_SCORES: int = 4
 _LOOKBEHIND_MARGIN_SEC: float = WINDOW_PREROLL_SEC + _CONTACT_CONTEXT_MARGIN_SEC
 _LOOKAHEAD_MARGIN_SEC: float = _CONTACT_CONTEXT_MARGIN_SEC
 MIN_HAND_SEPARATION_X_MM: float = 65.0
 MIN_TIP_CLEARANCE_X_MM: float = 45.0
 UNAFFECTED_KEY_RADIUS_MM: float = 36.0
 
+_FRAME_LIST_ADAPTER: TypeAdapter[list[HandSimFrame]] = TypeAdapter(list[HandSimFrame])
+
+
+@dataclass(frozen=True)
+class _HandWindowSummary:
+    """Compact per-hand validity and fingertip-X summary for fast preservation checks."""
+
+    clean: bool
+    tip_xs_mm: tuple[float, ...]
+
+
+def _summarize_window_hands(frames: Sequence[HandSimFrame]) -> dict[Hand, _HandWindowSummary]:
+    summaries: dict[Hand, _HandWindowSummary] = {}
+    for hand in ("LH", "RH"):
+        clean = True
+        xs: list[float] = []
+        for fr in frames:
+            hs = _hand_state(fr.hands, hand)
+            if (
+                hs.maxOverlapMm > 0.1
+                or "collision-overlap" in hs.reasons
+                or "extra-key" in hs.reasons
+            ):
+                clean = False
+            for tip in hs.tipPositionsMm:
+                xs.append(round(float(tip[0]), 1))
+        # Deduplicate quantized fingertip X coordinates (0.1 mm resolution) to keep summary tiny.
+        summaries[hand] = _HandWindowSummary(clean=clean, tip_xs_mm=tuple(sorted(set(xs))))
+    return summaries
+
+
+def _pack_frames(frames: Sequence[HandSimFrame]) -> bytes:
+    if not frames:
+        return b""
+    raw = _FRAME_LIST_ADAPTER.dump_json(list(frames), exclude_none=True)
+    return zlib.compress(raw, level=1)
+
+
+def _unpack_frames(packed: bytes) -> list[HandSimFrame]:
+    if not packed:
+        return []
+    return _FRAME_LIST_ADAPTER.validate_json(zlib.decompress(packed))
+
 
 @dataclass
 class CachedWindow:
-    """Single simulated or cached window of frames and terminal physics state."""
+    """Single simulated or cached window with compressed frames and terminal physics state."""
 
     index: int
     t_start: float
     t_end: float
-    frames: list[HandSimFrame]
+    _packed_frames: bytes
+    frame_count: int
+    hand_summaries: dict[Hand, _HandWindowSummary]
     final_qpos: np.ndarray | None
     final_qvel: np.ndarray | None
     last_pad_contact_sec: dict[tuple[Hand, int, int], float]
@@ -56,6 +103,42 @@ class CachedWindow:
     single_hand_simulated: Hand | None = None
     reused: bool = False
     preserved_hand: Hand | None = None
+
+    @classmethod
+    def from_frames(
+        cls,
+        *,
+        index: int,
+        t_start: float,
+        t_end: float,
+        frames: Sequence[HandSimFrame],
+        final_qpos: np.ndarray | None,
+        final_qvel: np.ndarray | None,
+        last_pad_contact_sec: dict[tuple[Hand, int, int], float],
+        was_cold: bool = True,
+        single_hand_simulated: Hand | None = None,
+        reused: bool = False,
+        preserved_hand: Hand | None = None,
+    ) -> "CachedWindow":
+        return cls(
+            index=index,
+            t_start=t_start,
+            t_end=t_end,
+            _packed_frames=_pack_frames(frames),
+            frame_count=len(frames),
+            hand_summaries=_summarize_window_hands(frames),
+            final_qpos=final_qpos,
+            final_qvel=final_qvel,
+            last_pad_contact_sec=last_pad_contact_sec,
+            was_cold=was_cold,
+            single_hand_simulated=single_hand_simulated,
+            reused=reused,
+            preserved_hand=preserved_hand,
+        )
+
+    @property
+    def frames(self) -> list[HandSimFrame]:
+        return _unpack_frames(self._packed_frames)
 
 
 @dataclass
@@ -221,17 +304,12 @@ def _can_preserve_unaffected_hand(
     t_end: float,
 ) -> bool:
     """Return True only when the unaffected hand has clean cached physics and safe X margin."""
-    if not prev_win.frames:
+    if prev_win.frame_count == 0:
         return False
 
-    for fr in prev_win.frames:
-        hs = _hand_state(fr.hands, unaffected_hand)
-        if (
-            hs.maxOverlapMm > 0.1
-            or "collision-overlap" in hs.reasons
-            or "extra-key" in hs.reasons
-        ):
-            return False
+    summary = prev_win.hand_summaries.get(unaffected_hand)
+    if summary is None or not summary.clean:
+        return False
 
     dirty_ctx = _contacts_in_context(prev_contacts, dirty_hand, t_start, t_end) + _contacts_in_context(
         new_contacts, dirty_hand, t_start, t_end
@@ -253,9 +331,8 @@ def _can_preserve_unaffected_hand(
             return False
 
     # Verify cached physical 3D fingertip X coordinates also stay safely clear
-    for fr in prev_win.frames:
-        tip_xs = [float(tip[0]) for tip in _hand_state(fr.hands, unaffected_hand).tipPositionsMm]
-        min_tip_gap = min(abs(dx - tx) for dx in dirty_xs for tx in tip_xs)
+    if summary.tip_xs_mm:
+        min_tip_gap = min(abs(dx - tx) for dx in dirty_xs for tx in summary.tip_xs_mm)
         if min_tip_gap < MIN_TIP_CLEARANCE_X_MM:
             return False
 
@@ -476,6 +553,8 @@ class WindowedSimulationScheduler:
             _, evicted = self._cache.popitem(last=False)
             if evicted.active_task is not None:
                 evicted.active_task.cancelled = True
+            evicted.windows.clear()
+            evicted.preserve_candidates.clear()
 
     def _get_or_create_entry(self, request: HandSimRequest) -> tuple[_ScoreCacheEntry, bool]:
         sr = float(request.sampleRateHz or DEFAULT_SAMPLE_RATE_HZ)
@@ -525,21 +604,16 @@ class WindowedSimulationScheduler:
                     continue
                 dirty_hands = _window_dirty_hands(w_start, w_end, dirty_by_hand)
                 if not dirty_hands:
+                    # Share immutable compressed frame bytes across revisions instead of deep-copying.
                     entry.windows[idx] = CachedWindow(
                         index=idx,
                         t_start=w_start,
                         t_end=w_end,
-                        frames=[fr.model_copy(deep=True) for fr in prev_win.frames],
-                        final_qpos=(
-                            prev_win.final_qpos.copy()
-                            if prev_win.final_qpos is not None
-                            else None
-                        ),
-                        final_qvel=(
-                            prev_win.final_qvel.copy()
-                            if prev_win.final_qvel is not None
-                            else None
-                        ),
+                        _packed_frames=prev_win._packed_frames,
+                        frame_count=prev_win.frame_count,
+                        hand_summaries=prev_win.hand_summaries,
+                        final_qpos=prev_win.final_qpos,
+                        final_qvel=prev_win.final_qvel,
                         last_pad_contact_sec=dict(prev_win.last_pad_contact_sec),
                         was_cold=prev_win.was_cold,
                         single_hand_simulated=prev_win.single_hand_simulated,
@@ -621,7 +695,7 @@ class WindowedSimulationScheduler:
                     unaff_ctx,
                 )
                 if merged_frames is not None:
-                    win_obj = CachedWindow(
+                    win_obj = CachedWindow.from_frames(
                         index=idx,
                         t_start=t_start,
                         t_end=t_end,
@@ -636,6 +710,7 @@ class WindowedSimulationScheduler:
                     )
                     with self._lock:
                         entry.windows[idx] = win_obj
+                        entry.preserve_candidates.pop(idx, None)
                         entry.simulated_window_indices.add(idx)
                         entry.preserved_hand_windows.add(idx)
                         self._total_recomputed_windows += 1
@@ -659,11 +734,11 @@ class WindowedSimulationScheduler:
                 last_pad_contact_sec=prev_win.last_pad_contact_sec if can_hot_dual else None,
                 preroll_sec=0.0 if can_hot_dual else WINDOW_PREROLL_SEC,
             )
-            win_obj = CachedWindow(
+            win_obj = CachedWindow.from_frames(
                 index=idx,
                 t_start=t_start,
                 t_end=t_end,
-                frames=list(sim_res.response.frames),
+                frames=sim_res.response.frames,
                 final_qpos=sim_res.final_qpos,
                 final_qvel=sim_res.final_qvel,
                 last_pad_contact_sec=dict(sim_res.last_pad_contact_sec),
@@ -674,6 +749,7 @@ class WindowedSimulationScheduler:
             )
             with self._lock:
                 entry.windows[idx] = win_obj
+                entry.preserve_candidates.pop(idx, None)
                 entry.simulated_window_indices.add(idx)
                 self._total_recomputed_windows += 1
                 return win_obj
@@ -932,6 +1008,7 @@ class WindowedSimulationScheduler:
         exclude_indices: Iterable[int] = (),
         sample_rate_hz: float | None = None,
         wait_ms: int = 0,
+        max_windows: int | None = None,
     ) -> HandSimResponse | None:
         """Return currently ready windows (excluding already downloaded indices), optionally waiting."""
         exclude_set = set(int(i) for i in exclude_indices)
@@ -951,11 +1028,29 @@ class WindowedSimulationScheduler:
                     break
                 self._cond.wait(timeout=min(0.05, rem))
 
-            new_indices = sorted(set(entry.windows.keys()) - exclude_set)
+            all_new_indices = sorted(set(entry.windows.keys()) - exclude_set)
+            truncated = False
+            if max_windows is not None and max_windows > 0 and len(all_new_indices) > max_windows:
+                focus_idx = entry.focus_idx
+                # Prioritize forward playback direction from focus_idx before wrapping to earlier windows.
+                forward = [i for i in all_new_indices if i >= focus_idx]
+                backward = [i for i in all_new_indices if i < focus_idx]
+                prioritized = (forward + backward)[:max_windows]
+                new_indices = sorted(prioritized)
+                truncated = True
+            else:
+                new_indices = all_new_indices
+
             selected_windows = [entry.windows[i] for i in new_indices]
             merged = merge_window_frames(selected_windows)
             w0 = selected_windows[0].t_start if selected_windows else entry.score_start_sec
             w1 = selected_windows[-1].t_end if selected_windows else entry.score_start_sec
+            ready_indices = (
+                sorted(exclude_set | set(new_indices))
+                if truncated
+                else sorted(entry.windows.keys())
+            )
+            batch_complete = entry.is_complete and not truncated
             return HandSimResponse(
                 protocolVersion=HAND_SIM_PROTOCOL_VERSION,
                 contactsHash=entry.key[0],
@@ -964,8 +1059,8 @@ class WindowedSimulationScheduler:
                 windowStartSec=w0,
                 windowEndSec=w1,
                 frames=merged,
-                complete=entry.is_complete,
-                readyWindowIndices=sorted(entry.windows.keys()),
+                complete=batch_complete,
+                readyWindowIndices=ready_indices,
                 totalWindows=len(entry.window_bounds),
                 windowSizeSec=entry.window_size_sec,
                 scoreStartSec=entry.score_start_sec,

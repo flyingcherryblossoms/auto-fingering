@@ -600,4 +600,229 @@ describe("Windowed streaming, determinism across speed/loop/scrub, cancellation,
     expect(extraBadge?.getAttribute("data-reasons")).toContain("extra-key");
     expect(extraBadge?.getAttribute("title")).toContain("extra-key");
   });
+
+  it("deduplicates 60Hz playback setFocusSec calls within the in-flight window and prefetches upcoming windows", async () => {
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<score-partwise version="4.0">
+  <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes>
+        <divisions>1</divisions><staves>2</staves>
+        <clef number="1"><sign>G</sign><line>2</line></clef>
+        <clef number="2"><sign>F</sign><line>4</line></clef>
+      </attributes>
+      <direction><sound tempo="60"/></direction>
+      <note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><voice>1</voice><staff>1</staff></note>
+      <backup><duration>4</duration></backup>
+      <note><pitch><step>C</step><octave>3</octave></pitch><duration>4</duration><voice>2</voice><staff>2</staff></note>
+    </measure>
+  </part>
+</score-partwise>`;
+    const score = parseMusicXml(xml, { DOMParser });
+    const solve = solveFingering(score.onsetSlices, DEFAULT_HAND_SPAN_PROFILE);
+    const posture = buildHandPostureIndex(score, solve, DEFAULT_HAND_SPAN_PROFILE);
+    const contacts = extractKeyContacts(posture);
+    const contactsHash = computeKeyContactsHash(contacts);
+    const totalWindows = 5;
+    const scoreEndSec = 4.25;
+
+    const createControllableMock = () => {
+      const simWinReqs: HandSimRequest[] = [];
+      let abortedCount = 0;
+      const pendingResolvers: Array<{ req: HandSimRequest; resolve: (res: Response) => void }> = [];
+
+      const fetchFn = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith("/api/physics/health")) {
+          return new Response(JSON.stringify({ status: "ok", protocolVersion: 1, handModel: "M" }), {
+            status: 200,
+          });
+        }
+        if (url.endsWith("/api/physics/simulate-window")) {
+          const req = JSON.parse(String(init?.body)) as HandSimRequest;
+          simWinReqs.push(req);
+          if (init?.signal) {
+            init.signal.addEventListener("abort", () => {
+              abortedCount += 1;
+            });
+          }
+          // Initial sync at focusSec=0 resolves immediately with window 0 only
+          if (simWinReqs.length === 1) {
+            return new Response(
+              JSON.stringify({
+                protocolVersion: HAND_SIM_PROTOCOL_VERSION,
+                contactsHash,
+                handModel: "M",
+                sampleRateHz: 30,
+                windowStartSec: 0,
+                windowEndSec: 1,
+                frames: makeWindowFrames(0, 0, 1, 30),
+                complete: false,
+                readyWindowIndices: [0],
+                totalWindows,
+                windowSizeSec: 1,
+                scoreStartSec: 0,
+                scoreEndSec,
+                focusEpoch: req.focusEpoch,
+              } satisfies HandSimResponse),
+              { status: 200 }
+            );
+          }
+          return await new Promise<Response>((resolve) => {
+            pendingResolvers.push({ req, resolve });
+          });
+        }
+        if (url.includes(`/api/physics/windows/${contactsHash}`)) {
+          // Keep background poll hanging silently until aborted on dispose
+          return await new Promise<Response>((resolve) => {
+            init?.signal?.addEventListener("abort", () => {
+              resolve(new Response("", { status: 499 }));
+            });
+          });
+        }
+        return new Response("not found", { status: 404 });
+      });
+
+      const provider = new BackendHandSimulationProvider({
+        client: new HandSimClient({ fetchFn }),
+        streaming: true,
+        streamingOptions: { useWebSocket: false, pollWaitMs: 0 },
+        sampleRateHz: 30,
+      });
+
+      return {
+        provider,
+        simWinReqs,
+        pendingResolvers,
+        getAbortedCount: () => abortedCount,
+      };
+    };
+
+    // 1. 60Hz playback across unloaded window 1 must deduplicate into 1 request with 0 aborts
+    const mock1 = createControllableMock();
+    void mock1.provider.syncPostureIndex(posture, "M", 0.0);
+    await vi.waitFor(() => expect(mock1.provider.status).toBe("ready"));
+    expect(mock1.simWinReqs).toHaveLength(1);
+
+    mock1.provider.setFocusSec(1.01);
+    mock1.provider.setFocusSec(1.03);
+    mock1.provider.setFocusSec(1.05);
+    mock1.provider.setFocusSec(1.07);
+    await new Promise((r) => setTimeout(r, 15));
+
+    expect(mock1.simWinReqs).toHaveLength(2);
+    expect(mock1.getAbortedCount()).toBe(0);
+    expect(mock1.pendingResolvers).toHaveLength(1);
+
+    mock1.pendingResolvers[0].resolve(
+      new Response(
+        JSON.stringify({
+          protocolVersion: HAND_SIM_PROTOCOL_VERSION,
+          contactsHash,
+          handModel: "M",
+          sampleRateHz: 30,
+          windowStartSec: 1,
+          windowEndSec: 2,
+          frames: makeWindowFrames(1, 1, 2, 30),
+          complete: false,
+          readyWindowIndices: [0, 1],
+          totalWindows,
+          windowSizeSec: 1,
+          scoreStartSec: 0,
+          scoreEndSec,
+          focusEpoch: mock1.pendingResolvers[0].req.focusEpoch,
+        } satisfies HandSimResponse),
+        { status: 200 }
+      )
+    );
+    await vi.waitFor(() => expect(mock1.provider.getFrameAt(1.07)).not.toBeNull());
+    mock1.provider.dispose();
+
+    // 2. Covered playhead at 0.5s proactively prefetches upcoming uncovered window 1 (focusSec >= 1.0)
+    const mock2 = createControllableMock();
+    void mock2.provider.syncPostureIndex(posture, "M", 0.0);
+    await vi.waitFor(() => expect(mock2.provider.status).toBe("ready"));
+    mock2.provider.setFocusSec(0.5);
+    await vi.waitFor(() => expect(mock2.simWinReqs).toHaveLength(2));
+    expect(mock2.simWinReqs[1].focusSec).toBeGreaterThanOrEqual(1.0);
+    mock2.provider.dispose();
+  });
+
+  it("continues fetching remaining windows when server cache reports complete=true on a partial priority window", async () => {
+    const xml = buildMultiPhraseXml(1, 3);
+    const doc = parseMusicXml(xml, { DOMParser });
+    const solve = solveFingering(doc.onsetSlices, DEFAULT_HAND_SPAN_PROFILE);
+    const posture = buildHandPostureIndex(doc, solve, DEFAULT_HAND_SPAN_PROFILE);
+    const contacts = extractKeyContacts(posture);
+    const contactsHash = computeKeyContactsHash(contacts);
+    const totalWindows = 6;
+    const scoreEndSec = 6.0;
+    let windowsPolls = 0;
+
+    const cachedFetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/physics/health") {
+        return new Response(JSON.stringify({ status: "ok", protocolVersion: 1, handModel: "M" }), {
+          status: 200,
+        });
+      }
+      if (url === "/api/physics/simulate-window") {
+        // Server cache already has all 6 windows (complete: true), but returns only Window 0 frames.
+        const payload: HandSimResponse = {
+          protocolVersion: HAND_SIM_PROTOCOL_VERSION,
+          contactsHash,
+          handModel: "M",
+          sampleRateHz: 30,
+          windowStartSec: 0,
+          windowEndSec: 1,
+          frames: makeWindowFrames(0, 0, 1, 30),
+          complete: true,
+          readyWindowIndices: [0, 1, 2, 3, 4, 5],
+          totalWindows,
+          windowSizeSec: 1,
+          scoreStartSec: 0,
+          scoreEndSec,
+        };
+        return new Response(JSON.stringify(payload), { status: 200 });
+      }
+      if (url.startsWith(`/api/physics/windows/${contactsHash}`)) {
+        windowsPolls += 1;
+        const remainingFrames = [1, 2, 3, 4, 5].flatMap((idx) =>
+          makeWindowFrames(idx, idx, idx + 1, 30)
+        );
+        const payload: HandSimResponse = {
+          protocolVersion: HAND_SIM_PROTOCOL_VERSION,
+          contactsHash,
+          handModel: "M",
+          sampleRateHz: 30,
+          windowStartSec: 1,
+          windowEndSec: 6,
+          frames: remainingFrames,
+          complete: true,
+          readyWindowIndices: [0, 1, 2, 3, 4, 5],
+          totalWindows,
+          windowSizeSec: 1,
+          scoreStartSec: 0,
+          scoreEndSec,
+        };
+        return new Response(JSON.stringify(payload), { status: 200 });
+      }
+      return new Response("not found", { status: 404 });
+    });
+
+    const provider = new BackendHandSimulationProvider({
+      client: new HandSimClient({ fetchFn: cachedFetch }),
+      streaming: true,
+      streamingOptions: { useWebSocket: false, pollWaitMs: 0 },
+      sampleRateHz: 30,
+    });
+
+    await provider.syncPostureIndex(posture, "M", 0.0);
+    expect(windowsPolls).toBeGreaterThanOrEqual(1);
+    expect(provider.isComplete()).toBe(true);
+    expect(provider.getFrameAt(1.5)).not.toBeNull();
+    expect(provider.getFrameAt(5.5)).not.toBeNull();
+    provider.dispose();
+  });
 });

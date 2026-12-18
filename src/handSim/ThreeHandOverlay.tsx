@@ -1,4 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MutableRefObject,
+} from "react";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { HandPosture } from "../components/handPostureModel";
@@ -520,6 +527,13 @@ function canCreateWebGLContext(canvas: HTMLCanvasElement): boolean {
   }
 }
 
+export type ThreeHandSyncFn = (
+  lhSim: HandSimHandState | null,
+  rhSim: HandSimHandState | null,
+  lhResting: boolean,
+  rhResting: boolean
+) => void;
+
 export interface ThreeHandOverlayProps {
   lhPosture: HandPosture;
   rhPosture: HandPosture;
@@ -530,6 +544,8 @@ export interface ThreeHandOverlayProps {
   viewBoxTop: number;
   viewBoxHeight: number;
   simulationStatus: string;
+  /** Optional ref populated with a synchronous pose+render updater for zero-lag 60 FPS playback. */
+  syncPoseRef?: MutableRefObject<ThreeHandSyncFn | null>;
 }
 
 interface LoadedAssets {
@@ -572,22 +588,37 @@ export function ThreeHandOverlay({
   viewBoxTop,
   viewBoxHeight,
   simulationStatus,
+  syncPoseRef,
 }: ThreeHandOverlayProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [assetsVersion, setAssetsVersion] = useState(0);
   const assetsRef = useRef<LoadedAssets | null>(null);
+  const dimmedRef = useRef({ LH: lhDimmed, RH: rhDimmed });
+  dimmedRef.current = { LH: lhDimmed, RH: rhDimmed };
   const lastValidHandsRef = useRef<{ LH: HandSimHandState | null; RH: HandSimHandState | null }>({
     LH: null,
     RH: null,
   });
-  if (lhSim) {
-    lastValidHandsRef.current.LH = lhSim;
+  const lastPropHandsRef = useRef<{ LH: HandSimHandState | null; RH: HandSimHandState | null }>({
+    LH: null,
+    RH: null,
+  });
+  const latestRestingRef = useRef({ LH: lhPosture.isResting, RH: rhPosture.isResting });
+  if (lhSim !== lastPropHandsRef.current.LH) {
+    lastPropHandsRef.current.LH = lhSim;
+    if (lhSim) {
+      lastValidHandsRef.current.LH = lhSim;
+    }
   }
-  if (rhSim) {
-    lastValidHandsRef.current.RH = rhSim;
+  if (rhSim !== lastPropHandsRef.current.RH) {
+    lastPropHandsRef.current.RH = rhSim;
+    if (rhSim) {
+      lastValidHandsRef.current.RH = rhSim;
+    }
   }
-  const effectiveLhSim = lhSim ?? lastValidHandsRef.current.LH;
-  const effectiveRhSim = rhSim ?? lastValidHandsRef.current.RH;
+  latestRestingRef.current = { LH: lhPosture.isResting, RH: rhPosture.isResting };
+  const effectiveLhSim = lastValidHandsRef.current.LH ?? lhSim;
+  const effectiveRhSim = lastValidHandsRef.current.RH ?? rhSim;
   const lhVisual = resolveHandOverlayVisibility(effectiveLhSim, lhPosture, lhDimmed);
   const rhVisual = resolveHandOverlayVisibility(effectiveRhSim, rhPosture, rhDimmed);
   const bounds = useMemo(
@@ -618,7 +649,7 @@ export function ThreeHandOverlay({
         alpha: true,
         antialias: true,
         premultipliedAlpha: true,
-        preserveDrawingBuffer: true,
+        powerPreference: "low-power",
       });
     } catch {
       return;
@@ -637,7 +668,7 @@ export function ThreeHandOverlay({
       format: THREE.RGBAFormat,
       depthBuffer: true,
       stencilBuffer: false,
-      samples: renderer.capabilities.isWebGL2 ? 4 : 0,
+      samples: renderer.capabilities.isWebGL2 ? 2 : 0,
     });
 
     const handScene = new THREE.Scene();
@@ -777,6 +808,16 @@ export function ThreeHandOverlay({
       cancelled = true;
       const loaded = assetsRef.current;
       if (loaded) {
+        const disposeObject = (root: THREE.Object3D) => {
+          root.traverse((obj) => {
+            const mesh = obj as THREE.Mesh;
+            if (mesh.isMesh) {
+              mesh.geometry?.dispose();
+            }
+          });
+        };
+        disposeObject(loaded.lhScene);
+        disposeObject(loaded.rhScene);
         loaded.lhScene.removeFromParent();
         loaded.rhScene.removeFromParent();
         loaded.lhMaterial.dispose();
@@ -786,39 +827,131 @@ export function ThreeHandOverlay({
     };
   }, []);
 
-  useEffect(() => {
+  const lastRenderedPoseRef = useRef<{
+    lh: HandSimHandState | null;
+    rh: HandSimHandState | null;
+    lhOpacity: number;
+    rhOpacity: number;
+    assetsVersion: number;
+    bounds: OrthographicBounds | null;
+  } | null>(null);
+
+  const renderHandsPose = (
+    nextLhSim: HandSimHandState | null,
+    nextRhSim: HandSimHandState | null,
+    nextLhResting: boolean,
+    nextRhResting: boolean,
+    forceRender = false
+  ) => {
+    if (nextLhSim) {
+      lastValidHandsRef.current.LH = nextLhSim;
+    }
+    if (nextRhSim) {
+      lastValidHandsRef.current.RH = nextRhSim;
+    }
+    latestRestingRef.current = { LH: nextLhResting, RH: nextRhResting };
+
+    const effLh = nextLhSim ?? lastValidHandsRef.current.LH;
+    const effRh = nextRhSim ?? lastValidHandsRef.current.RH;
+    const lhVis = Boolean(effLh);
+    const rhVis = Boolean(effRh);
+    const lhOpacity = lhVis ? (dimmedRef.current.LH ? 0.35 : nextLhResting ? 0.55 : 1) : 0;
+    const rhOpacity = rhVis ? (dimmedRef.current.RH ? 0.35 : nextRhResting ? 0.55 : 1) : 0;
+
+    const canvas = canvasRef.current;
+    if (canvas) {
+      const lhAttr = lhVis ? "true" : "false";
+      const rhAttr = rhVis ? "true" : "false";
+      if (canvas.getAttribute("data-lh-visible") !== lhAttr) {
+        canvas.setAttribute("data-lh-visible", lhAttr);
+      }
+      if (canvas.getAttribute("data-rh-visible") !== rhAttr) {
+        canvas.setAttribute("data-rh-visible", rhAttr);
+      }
+    }
+
     const state = rendererStateRef.current;
     if (!state) return;
 
-    state.handCamera.left = bounds.left;
-    state.handCamera.right = bounds.right;
-    state.handCamera.top = bounds.top;
-    state.handCamera.bottom = bounds.bottom;
-    state.handCamera.near = bounds.near;
-    state.handCamera.far = bounds.far;
-    state.handCamera.updateProjectionMatrix();
-
-    state.compositeMaterial.uniforms.uTopSvgMm.value = bounds.topSvgMm;
-    state.compositeMaterial.uniforms.uBottomSvgMm.value = bounds.bottomSvgMm;
-    state.compositeMaterial.uniforms.uFadeEndSvgMm.value = bounds.fadeEndSvgMm;
-    state.compositeMaterial.uniforms.uFadeSpanMm.value = bounds.fadeSpanMm;
+    const prev = lastRenderedPoseRef.current;
+    if (
+      !forceRender &&
+      prev &&
+      prev.lh === effLh &&
+      prev.rh === effRh &&
+      prev.lhOpacity === lhOpacity &&
+      prev.rhOpacity === rhOpacity &&
+      prev.assetsVersion === assetsVersion &&
+      prev.bounds === bounds
+    ) {
+      return;
+    }
+    lastRenderedPoseRef.current = {
+      lh: effLh,
+      rh: effRh,
+      lhOpacity,
+      rhOpacity,
+      assetsVersion,
+      bounds,
+    };
 
     const assets = assetsRef.current;
     if (assets) {
-      assets.lhScene.visible = lhVisual.visible;
-      assets.rhScene.visible = rhVisual.visible;
-      assets.lhMaterial.opacity = lhVisual.opacity;
-      assets.rhMaterial.opacity = rhVisual.opacity;
+      assets.lhScene.visible = lhVis;
+      assets.rhScene.visible = rhVis;
+      assets.lhMaterial.opacity = lhOpacity;
+      assets.rhMaterial.opacity = rhOpacity;
 
-      if (lhVisual.visible && effectiveLhSim) {
-        applyHandSimPoseToBones("LH", effectiveLhSim, assets.lhBones, assets.manifest);
+      if (lhVis && effLh) {
+        applyHandSimPoseToBones("LH", effLh, assets.lhBones, assets.manifest);
       }
-      if (rhVisual.visible && effectiveRhSim) {
-        applyHandSimPoseToBones("RH", effectiveRhSim, assets.rhBones, assets.manifest);
+      if (rhVis && effRh) {
+        applyHandSimPoseToBones("RH", effRh, assets.rhBones, assets.manifest);
       }
     }
 
     state.renderFrame();
+  };
+
+  useLayoutEffect(() => {
+    if (!syncPoseRef) return;
+    syncPoseRef.current = renderHandsPose;
+    return () => {
+      if (syncPoseRef.current === renderHandsPose) {
+        syncPoseRef.current = null;
+      }
+    };
+  });
+
+  useLayoutEffect(() => {
+    const state = rendererStateRef.current;
+    if (!state) return;
+
+    const prev = lastRenderedPoseRef.current;
+    const cameraOrAssetsChanged = !prev || prev.assetsVersion !== assetsVersion || prev.bounds !== bounds;
+
+    if (cameraOrAssetsChanged) {
+      state.handCamera.left = bounds.left;
+      state.handCamera.right = bounds.right;
+      state.handCamera.top = bounds.top;
+      state.handCamera.bottom = bounds.bottom;
+      state.handCamera.near = bounds.near;
+      state.handCamera.far = bounds.far;
+      state.handCamera.updateProjectionMatrix();
+
+      state.compositeMaterial.uniforms.uTopSvgMm.value = bounds.topSvgMm;
+      state.compositeMaterial.uniforms.uBottomSvgMm.value = bounds.bottomSvgMm;
+      state.compositeMaterial.uniforms.uFadeEndSvgMm.value = bounds.fadeEndSvgMm;
+      state.compositeMaterial.uniforms.uFadeSpanMm.value = bounds.fadeSpanMm;
+    }
+
+    renderHandsPose(
+      effectiveLhSim,
+      effectiveRhSim,
+      latestRestingRef.current.LH,
+      latestRestingRef.current.RH,
+      cameraOrAssetsChanged
+    );
   }, [
     assetsVersion,
     bounds,

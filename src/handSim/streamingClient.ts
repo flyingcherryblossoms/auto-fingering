@@ -183,20 +183,42 @@ export class ScoreWindowTimeline {
         );
       }
 
-      for (const idx of response.readyWindowIndices) {
-        if (this.windows.has(idx)) continue;
-        const [w0, w1] = this.windowBounds(idx);
-        const sliceFrames = sortedFrames.filter(
-          (f) => f.timeSec >= w0 - 1e-6 && f.timeSec <= w1 + 1e-6
-        );
-        if (sliceFrames.length === 0) continue;
-        this.windows.set(idx, {
-          index: idx,
-          windowStartSec: w0,
-          windowEndSec: w1,
-          frames: sliceFrames,
-        });
-        newlyAdded += 1;
+      const neededIndices = response.readyWindowIndices.filter((idx) => !this.windows.has(idx));
+      if (neededIndices.length > 0 && sortedFrames.length > 0) {
+        const neededSet = new Set(neededIndices);
+        const buckets = new Map<number, HandSimFrame[]>();
+        const step = Math.max(1e-6, this.windowSizeSec);
+        const maxIdx = this.totalWindows - 1;
+        for (let i = 0; i < sortedFrames.length; i++) {
+          const f = sortedFrames[i];
+          const rawIdx = Math.floor((f.timeSec - this.scoreStartSec) / step);
+          const clampedIdx = Math.max(0, Math.min(maxIdx, rawIdx));
+          // Assign frame to its primary window and also adjacent boundary window if within 1e-6.
+          for (let cand = Math.max(0, clampedIdx - 1); cand <= Math.min(maxIdx, clampedIdx + 1); cand++) {
+            if (!neededSet.has(cand)) continue;
+            const [w0, w1] = this.windowBounds(cand);
+            if (f.timeSec >= w0 - 1e-6 && f.timeSec <= w1 + 1e-6) {
+              let list = buckets.get(cand);
+              if (!list) {
+                list = [];
+                buckets.set(cand, list);
+              }
+              list.push(f);
+            }
+          }
+        }
+        for (const idx of neededIndices) {
+          const sliceFrames = buckets.get(idx);
+          if (!sliceFrames || sliceFrames.length === 0) continue;
+          const [w0, w1] = this.windowBounds(idx);
+          this.windows.set(idx, {
+            index: idx,
+            windowStartSec: w0,
+            windowEndSec: w1,
+            frames: sliceFrames,
+          });
+          newlyAdded += 1;
+        }
       }
 
       // Single-batch fallback if custom window bounds had trailing frames outside standard grid
@@ -234,10 +256,18 @@ export class ScoreWindowTimeline {
   private findWindowForTime(scoreSec: number): WindowSlice | null {
     if (this.windows.size === 0) return null;
 
+    const step = Math.max(1e-6, this.windowSizeSec);
+    const maxIdx = Math.max(0, this.totalWindows - 1);
+    const rawIdx = Math.floor((scoreSec - this.scoreStartSec) / step);
+    const estIdx = Math.max(0, Math.min(maxIdx, rawIdx));
+
+    // O(1) direct neighborhood probe before any fallback.
     let boundaryFallback: WindowSlice | null = null;
-    for (const win of this.windows.values()) {
+    for (let idx = Math.max(0, estIdx - 1); idx <= Math.min(maxIdx, estIdx + 1); idx++) {
+      const win = this.windows.get(idx);
+      if (!win) continue;
       if (scoreSec >= win.windowStartSec - 1e-6 && scoreSec <= win.windowEndSec + 1e-6) {
-        if (scoreSec < win.windowEndSec - 1e-6 || win.index === this.totalWindows - 1) {
+        if (scoreSec < win.windowEndSec - 1e-6 || win.index === maxIdx) {
           return win;
         }
         boundaryFallback = win;
@@ -249,9 +279,16 @@ export class ScoreWindowTimeline {
     if (first && scoreSec < first.windowStartSec) {
       return first;
     }
-    const last = this.windows.get(this.totalWindows - 1);
+    const last = this.windows.get(maxIdx);
     if (last && scoreSec > last.windowEndSec) {
       return last;
+    }
+
+    // Fallback for non-uniform custom window bounds
+    for (const win of this.windows.values()) {
+      if (scoreSec >= win.windowStartSec - 1e-6 && scoreSec <= win.windowEndSec + 1e-6) {
+        return win;
+      }
     }
     return null;
   }
@@ -267,9 +304,15 @@ export class ScoreWindowTimeline {
   }
 
   getFramesNear(minSec: number, maxSec: number): HandSimFrame[] {
+    if (this.windows.size === 0) return [];
     const out: HandSimFrame[] = [];
-    const sortedWins = Array.from(this.windows.values()).sort((a, b) => a.index - b.index);
-    for (const win of sortedWins) {
+    const step = Math.max(1e-6, this.windowSizeSec);
+    const maxIdx = Math.max(0, this.totalWindows - 1);
+    const loIdx = Math.max(0, Math.floor((minSec - this.scoreStartSec) / step) - 1);
+    const hiIdx = Math.min(maxIdx, Math.ceil((maxSec - this.scoreStartSec) / step) + 1);
+    for (let idx = loIdx; idx <= hiIdx; idx++) {
+      const win = this.windows.get(idx);
+      if (!win) continue;
       if (win.windowEndSec < minSec - 1e-6 || win.windowStartSec > maxSec + 1e-6) continue;
       for (const fr of win.frames) {
         if (fr.timeSec < minSec - 1e-6 || fr.timeSec > maxSec + 1e-6) continue;
@@ -290,7 +333,7 @@ export function buildPriorityWindowRange(
   const maxEnd = Math.max(...contacts.map((c) => c.endSec)) + 0.25;
   if (maxEnd - minStart <= 1.25) return {};
   const wStart = Math.max(minStart, focusSec - 0.5);
-  const wEnd = Math.min(maxEnd, Math.max(wStart + 1.0, focusSec + 1.0));
+  const wEnd = Math.min(maxEnd, Math.max(wStart + 3.0, focusSec + 2.5));
   return { windowStartSec: wStart, windowEndSec: wEnd };
 }
 
@@ -361,7 +404,7 @@ export class StreamingHandSimClient {
 
     timeline.mergeResponse(firstRes);
     handlers.onUpdate(timeline, firstRes);
-    if (timeline.complete || firstRes.complete) {
+    if (timeline.complete) {
       return;
     }
 
@@ -443,7 +486,7 @@ export class StreamingHandSimClient {
         if (emptyPolls >= this.maxEmptyPolls) return;
       }
 
-      if (timeline.complete || batch.complete) return;
+      if (timeline.complete || (batch.complete && added === 0)) return;
     }
   }
 
@@ -506,7 +549,7 @@ export class StreamingHandSimClient {
           if (added > 0 || parsed.complete) {
             handlers.onUpdate(timeline, parsed);
           }
-          if (timeline.complete || parsed.complete) {
+          if (timeline.complete || (parsed.complete && added === 0)) {
             finish(true);
           }
         } catch {

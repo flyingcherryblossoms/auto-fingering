@@ -14,9 +14,9 @@ import {
 } from "../domain/types";
 import { defaultStrength, DEFAULT_PRIOR_MODE } from "../prior/types";
 import type { MxlContainer } from "../musicxml/mxl";
-import type { XmlDomDeps } from "../musicxml/parser";
+import { parseMusicXml, type XmlDomDeps } from "../musicxml/parser";
 import type { ExportFormat } from "../musicxml/scoreSession";
-import { serializeScoreDocument, writeFingeringsToScore } from "../musicxml/writer";
+import { writeFingeringsToXml } from "../musicxml/writer";
 import { remapAnchorState, type AnchorState } from "../persistence/anchorDrafts";
 import { diffMeasureIndices, getScoreIdentity } from "../persistence/fingerprint";
 import { midiToPitchLabel } from "../solver/keyboard";
@@ -34,11 +34,32 @@ export interface NoteDiffEntry {
 export interface StudioSnapshot {
   rawXmlText?: string;
   scoreDoc?: ScoreDocument;
+  singleStaffHandOverride?: Hand;
   anchors: Record<string, AnchorOverride>;
   removedRawAnchorUids: string[];
   solveResult: SolveResult;
   fingerByNoteUid: Record<string, Finger>;
   lastDiff: NoteDiffEntry[];
+}
+
+const MAX_HISTORY_DEPTH = 30;
+
+function appendHistorySnapshot(
+  entries: StudioSnapshot[],
+  snapshot: StudioSnapshot | null
+): StudioSnapshot[] {
+  if (!snapshot) return entries;
+  if (entries.length < MAX_HISTORY_DEPTH) return [...entries, snapshot];
+  return [...entries.slice(entries.length - MAX_HISTORY_DEPTH + 1), snapshot];
+}
+
+function prependHistorySnapshot(
+  snapshot: StudioSnapshot | null,
+  entries: StudioSnapshot[]
+): StudioSnapshot[] {
+  if (!snapshot) return entries;
+  if (entries.length < MAX_HISTORY_DEPTH) return [snapshot, ...entries];
+  return [snapshot, ...entries.slice(0, MAX_HISTORY_DEPTH - 1)];
 }
 
 export interface ScoreRepairTransition {
@@ -198,11 +219,15 @@ function syncXmlOutput(
   ignoreExistingFingerings: boolean,
   xmlDeps?: XmlDomDeps
 ): string {
-  writeFingeringsToScore(scoreDoc, fingerByNoteUid, {
-    ignoreExistingFingerings,
-    forceWriteNoteUids: buildForceWriteUids(anchors, removedRawAnchorUids),
-  });
-  return serializeScoreDocument(scoreDoc, xmlDeps);
+  return writeFingeringsToXml(
+    scoreDoc,
+    fingerByNoteUid,
+    {
+      ignoreExistingFingerings,
+      forceWriteNoteUids: buildForceWriteUids(anchors, removedRawAnchorUids),
+    },
+    xmlDeps
+  );
 }
 
 function createSnapshot(state: StudioState, includeScore = false): StudioSnapshot | null {
@@ -211,7 +236,7 @@ function createSnapshot(state: StudioState, includeScore = false): StudioSnapsho
     ...(includeScore
       ? {
           rawXmlText: state.rawXmlText ?? undefined,
-          scoreDoc: state.scoreDoc ?? undefined,
+          ...(state.isSingleStaff ? { singleStaffHandOverride: state.singleStaffHand } : {}),
         }
       : {}),
     anchors: { ...state.anchors },
@@ -220,6 +245,23 @@ function createSnapshot(state: StudioState, includeScore = false): StudioSnapsho
     fingerByNoteUid: { ...state.fingerByNoteUid },
     lastDiff: [...state.lastDiff],
   };
+}
+
+function resolveSnapshotScoreDoc(
+  snapshot: StudioSnapshot,
+  fallbackScoreDoc: ScoreDocument,
+  xmlDeps?: XmlDomDeps
+): ScoreDocument {
+  if (snapshot.scoreDoc) return snapshot.scoreDoc;
+  if (snapshot.rawXmlText !== undefined) {
+    return parseMusicXml(snapshot.rawXmlText, {
+      ...xmlDeps,
+      ...(snapshot.singleStaffHandOverride
+        ? { singleStaffHandOverride: snapshot.singleStaffHandOverride }
+        : {}),
+    });
+  }
+  return fallbackScoreDoc;
 }
 
 function findSliceIdForNote(scoreDoc: ScoreDocument, note: NoteEvent): string | null {
@@ -460,7 +502,7 @@ const createStudioStateCreator: StateCreator<StudioState> = (set, get) => ({
       fingerByNoteUid: { ...result.fingerByNoteUid },
       lastDiff: diff,
       history: {
-        past: snapshot ? [...state.history.past, snapshot] : state.history.past,
+        past: appendHistorySnapshot(state.history.past, snapshot),
         future: [],
       },
       renderedXml: exportedXml,
@@ -526,7 +568,7 @@ const createStudioStateCreator: StateCreator<StudioState> = (set, get) => ({
         modifiedMeasureIndices: diffMeasureIndices(previousIdentity.measureHashes, nextIdentity.measureHashes),
       },
       history: {
-        past: snapshot ? [...state.history.past, snapshot] : state.history.past,
+        past: appendHistorySnapshot(state.history.past, snapshot),
         future: [],
       },
       selectedSliceId: fallbackSlice?.sliceId ?? null,
@@ -548,7 +590,7 @@ const createStudioStateCreator: StateCreator<StudioState> = (set, get) => ({
     const previous = history.past[history.past.length - 1];
     const includesScore = previous.scoreDoc !== undefined || previous.rawXmlText !== undefined;
     const currentSnapshot = createSnapshot(state, includesScore);
-    const targetScoreDoc = previous.scoreDoc ?? scoreDoc;
+    const targetScoreDoc = resolveSnapshotScoreDoc(previous, scoreDoc, xmlDeps);
     const targetRawXml = previous.rawXmlText ?? state.rawXmlText;
 
     const exportedXml = syncXmlOutput(
@@ -591,7 +633,7 @@ const createStudioStateCreator: StateCreator<StudioState> = (set, get) => ({
       lastDiff: [...previous.lastDiff],
       history: {
         past: history.past.slice(0, -1),
-        future: currentSnapshot ? [currentSnapshot, ...history.future] : history.future,
+        future: prependHistorySnapshot(currentSnapshot, history.future),
       },
       ...nextSelection,
       renderedXml: exportedXml,
@@ -607,7 +649,7 @@ const createStudioStateCreator: StateCreator<StudioState> = (set, get) => ({
     const next = history.future[0];
     const includesScore = next.scoreDoc !== undefined || next.rawXmlText !== undefined;
     const currentSnapshot = createSnapshot(state, includesScore);
-    const targetScoreDoc = next.scoreDoc ?? scoreDoc;
+    const targetScoreDoc = resolveSnapshotScoreDoc(next, scoreDoc, xmlDeps);
     const targetRawXml = next.rawXmlText ?? state.rawXmlText;
 
     const exportedXml = syncXmlOutput(
@@ -649,7 +691,7 @@ const createStudioStateCreator: StateCreator<StudioState> = (set, get) => ({
       fingerByNoteUid: { ...next.fingerByNoteUid },
       lastDiff: [...next.lastDiff],
       history: {
-        past: currentSnapshot ? [...history.past, currentSnapshot] : history.past,
+        past: appendHistorySnapshot(history.past, currentSnapshot),
         future: history.future.slice(1),
       },
       ...nextSelection,

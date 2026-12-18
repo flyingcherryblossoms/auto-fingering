@@ -597,13 +597,49 @@ describe("ThreeHandOverlay math, posing, and backend provider", () => {
       expect(container.querySelector('[data-testid="simulation-unavailable"]')?.textContent).toContain("右手仅示目标");
       expect(container.querySelector('[data-contact="60"]')?.getAttribute("data-target-only")).toBe("true");
 
-      // 3. Transient streaming window miss (getFrameAt returns null while status is ready/loading) keeps the exact same canvas mounted
+      // 3. Transient streaming window miss (|scoreSec - lastValidTimeSec| <= 0.35s) keeps the exact same canvas mounted
+      currentFrame = {
+        timeSec: 0.98,
+        hands: { LH: makeHandState(keyXMm(48)), RH: makeHandState(keyXMm(60)) },
+        keyDepthsMm: zeroDepths,
+      };
+      await act(async () => {
+        controllableProvider.emit();
+      });
+      await renderPiano({ playbackFrame: { scoreSec: 0.98, totalDurationSec: 6.0, state: "playing" } });
+
       currentFrame = null;
       currentStatus = "loading";
-      await renderPiano({ playbackFrame: { scoreSec: 1.05, totalDurationSec: 2.0, state: "playing" } });
+      await renderPiano({ playbackFrame: { scoreSec: 1.05, totalDurationSec: 6.0, state: "playing" } });
       expect(container.querySelector('[data-testid="three-hand-canvas"]')).toBe(canvas1);
       expect(canvas1?.getAttribute("data-lh-visible")).toBe("true");
       expect(canvas1?.getAttribute("data-rh-visible")).toBe("true");
+
+      // 3b. Large jump while frame is null (|5.0 - 0.98| > 0.35s) must NOT display stale hands from 0.98s
+      await renderPiano({ playbackFrame: { scoreSec: 5.0, totalDurationSec: 6.0, state: "playing" } });
+      expect(container.querySelector('[data-testid="three-hand-canvas"]')).toBeNull();
+
+      // 3c. Switching solveResult (e.g. toggling high-precision fingering) invalidates cached frame from old solution
+      currentStatus = "ready";
+      currentFrame = {
+        timeSec: 0.98,
+        hands: { LH: makeHandState(keyXMm(48)), RH: makeHandState(keyXMm(60)) },
+        keyDepthsMm: zeroDepths,
+      };
+      await act(async () => {
+        controllableProvider.emit();
+      });
+      await renderPiano({ playbackFrame: { scoreSec: 0.98, totalDurationSec: 6.0, state: "playing" } });
+      expect(container.querySelector('[data-testid="three-hand-canvas"]')).not.toBeNull();
+
+      const updatedSolveResult = { ...solveResult, warnings: [...solveResult.warnings] };
+      currentStatus = "loading";
+      currentFrame = null;
+      await renderPiano({
+        solveResult: updatedSolveResult,
+        playbackFrame: { scoreSec: 0.98, totalDurationSec: 6.0, state: "playing" },
+      });
+      expect(container.querySelector('[data-testid="three-hand-canvas"]')).toBeNull();
 
       // 4. Resting state far past score end keeps hands visible
       currentStatus = "ready";
@@ -612,10 +648,17 @@ describe("ThreeHandOverlay math, posing, and backend provider", () => {
         hands: { LH: makeHandState(keyXMm(48)), RH: makeHandState(keyXMm(60)) },
         keyDepthsMm: zeroDepths,
       };
-      await renderPiano({ playbackFrame: { scoreSec: 10.0, totalDurationSec: 2.0, state: "playing" } });
-      expect(container.querySelector('[data-testid="three-hand-canvas"]')).toBe(canvas1);
-      expect(canvas1?.getAttribute("data-lh-visible")).toBe("true");
-      expect(canvas1?.getAttribute("data-rh-visible")).toBe("true");
+      await act(async () => {
+        controllableProvider.emit();
+      });
+      await renderPiano({
+        solveResult,
+        playbackFrame: { scoreSec: 10.0, totalDurationSec: 2.0, state: "playing" },
+      });
+      const canvasAfterReload = container.querySelector('[data-testid="three-hand-canvas"]');
+      expect(canvasAfterReload).not.toBeNull();
+      expect(canvasAfterReload?.getAttribute("data-lh-visible")).toBe("true");
+      expect(canvasAfterReload?.getAttribute("data-rh-visible")).toBe("true");
 
       // 5. Scaffolding hide still unmounts 3D canvas cleanly
       await renderPiano({ scaffoldingHideTargets: true });

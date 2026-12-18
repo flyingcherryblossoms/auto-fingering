@@ -277,6 +277,8 @@ export interface ScoreDocument {
   title: string;
   xmlDoc: Document;
   xmlDeclaration: string;
+  /** Raw source MusicXML text kept for on-demand XML DOM materialization and lossless export. */
+  rawXmlText?: string;
   noteElementsByUid: Map<string, Element>;
   originalFingeringByUid?: Map<string, Element>;
   noteEvents: NoteEvent[];

@@ -662,6 +662,17 @@ class DualHandMotionPlanner:
         is_over: bool,
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
         """Solve a Z-layered IK pack (over-hand or under-hand) for crossed dual-hand passages."""
+        cache_key = (
+            hand,
+            tuple(sorted((int(f), int(m)) for f, m in notes)),
+            round(float(target_z), 4),
+            round(float(target_y_bias), 4),
+            bool(is_over),
+        )
+        cached = self.ik_solver._layered_cache.get(cache_key)
+        if cached is not None:
+            return cached[0].copy(), cached[1].copy(), cached[2].copy(), cached[3].copy()
+
         _, ready_t, contact_t, press_t, has_b = self.ik_solver.build_targets(hand, notes)
         rig_h = self.rig_index.hands[hand]
         sign = 1.0 if hand == "LH" else -1.0
@@ -721,6 +732,12 @@ class DualHandMotionPlanner:
                     q_hover[9] = max(float(rig_h.q_lo[9]), float(q_press[9]) - 0.30)
                 else:
                     q_hover[sl.start + 1] = max(float(rig_h.q_lo[sl.start + 1]), float(q_press[sl.start + 1]) - 0.30)
+        self.ik_solver._layered_cache[cache_key] = (
+            q_hover.copy(),
+            q_ready.copy(),
+            q_contact.copy(),
+            q_press.copy(),
+        )
         return q_hover, q_ready, q_contact, q_press
 
     @classmethod
@@ -1049,6 +1066,46 @@ class DualHandMotionPlanner:
             q[2] = min(0.115, q[2] + apex_dz)
         return q
 
+    @staticmethod
+    def _cross_contiguous_flight_window(prev_seg: HandSegment, next_seg: HandSegment) -> tuple[float, float]:
+        """Compute pre-boundary lift and post-boundary landing durations for contiguous cross-over flights."""
+        dur_prev = prev_seg.end_sec - prev_seg.start_sec
+        dur_next = next_seg.end_sec - next_seg.start_sec
+        if dur_prev >= 0.14:
+            eff_pre = min(0.048, 0.25 * dur_prev)
+            eff_post = min(0.012, max(0.010, 0.45 * dur_next))
+        else:
+            eff_pre = min(0.012, 0.20 * dur_prev)
+            eff_post = min(0.052, max(0.025, 0.70 * dur_next))
+        return eff_pre, eff_post
+
+    @classmethod
+    def _eval_cross_contiguous_flight(
+        cls,
+        rig_h,
+        prev_seg: HandSegment,
+        next_seg: HandSegment,
+        eff_pre: float,
+        eff_post: float,
+        elapsed: float,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Evaluate a continuous 3-phase vertical-first flight spanning a cross-over boundary."""
+        total_dur = max(eff_pre + eff_post, 1e-4)
+        a = min(1.0, max(0.0, elapsed / total_dur))
+        q_hi0 = cls._high_clear_pose(rig_h, prev_seg.q_hover, z_target=0.158)
+        q_hi1 = cls._high_clear_pose(rig_h, next_seg.q_hover, z_target=0.158)
+        if a < 0.18:
+            u = a / 0.18
+            s, ds = cls._smoothstep(u)
+            return (1.0 - s) * prev_seg.q_press + s * q_hi0, ((q_hi0 - prev_seg.q_press) * ds) / (0.18 * total_dur)
+        if a < 0.72:
+            u = (a - 0.18) / 0.54
+            s, ds = cls._quintic(u)
+            return (1.0 - s) * q_hi0 + s * q_hi1, ((q_hi1 - q_hi0) * ds) / (0.54 * total_dur)
+        u = (a - 0.72) / 0.28
+        s, ds = cls._smoothstep(u)
+        return (1.0 - s) * q_hi1 + s * next_seg.q_press, ((next_seg.q_press - q_hi1) * ds) / (0.28 * total_dur)
+
     def _in_cross_transition(self, hand: Hand, t: float) -> bool:
         """Return True during active cross-hand layering flights or handoff retreats/entries."""
         segs = self.segments[hand]
@@ -1069,16 +1126,18 @@ class DualHandMotionPlanner:
                 idx + 1 < len(segs)
                 and abs(segs[idx + 1].start_sec - seg.end_sec) < 1e-5
                 and (idx in self._cross_over_segs[hand] or (idx + 1) in self._cross_over_segs[hand])
-                and (seg.end_sec - t) <= 0.015
             ):
-                return True
+                eff_pre, _ = self._cross_contiguous_flight_window(seg, segs[idx + 1])
+                if (seg.end_sec - t) <= eff_pre + 0.004:
+                    return True
             if (
                 idx > 0
                 and abs(segs[idx - 1].end_sec - seg.start_sec) < 1e-5
                 and ((idx - 1) in self._cross_over_segs[hand] or idx in self._cross_over_segs[hand])
-                and (t - seg.start_sec) < 0.056
             ):
-                return True
+                _, eff_post = self._cross_contiguous_flight_window(segs[idx - 1], seg)
+                if (t - seg.start_sec) < max(0.056, eff_post + 0.004):
+                    return True
         if idx in self._cross_under_segs[hand] and idx == len(segs) - 1 and t >= seg.end_sec:
             return True
         return False
@@ -1181,44 +1240,39 @@ class DualHandMotionPlanner:
                 s, ds = self._smoothstep(a)
                 return (1.0 - s) * q_hi1 + s * next_seg.q_ready, ((next_seg.q_ready - q_hi1) * ds) / max(rem, 1e-4)
 
-        # Contiguous transition entering/leaving a crossed over-hand segment uses 3-phase vertical-first flight.
+        # Contiguous transition entering/leaving a crossed over-hand segment uses unified pre-lifted 3-phase flight.
         if seg.start_sec <= t < seg.end_sec:
             if (
                 idx + 1 < len(segs)
                 and abs(segs[idx + 1].start_sec - seg.end_sec) < 1e-5
                 and (idx in self._cross_over_segs[hand] or (idx + 1) in self._cross_over_segs[hand])
             ):
+                next_seg = segs[idx + 1]
+                eff_pre, eff_post = self._cross_contiguous_flight_window(seg, next_seg)
                 dt_e = seg.end_sec - t
-                if dt_e <= 0.012:
-                    q_hi = self._high_clear_pose(rig_h, seg.q_hover, z_target=0.158)
-                    a = (0.012 - dt_e) / 0.012
-                    s, ds = self._smoothstep(a)
-                    return (1.0 - s) * seg.q_press + s * q_hi, ((q_hi - seg.q_press) * ds) / 0.012
+                if dt_e <= eff_pre:
+                    return self._eval_cross_contiguous_flight(rig_h, seg, next_seg, eff_pre, eff_post, eff_pre - dt_e)
             if (
                 idx > 0
                 and abs(segs[idx - 1].end_sec - seg.start_sec) < 1e-5
                 and ((idx - 1) in self._cross_over_segs[hand] or idx in self._cross_over_segs[hand])
+                and not seg.held_from_prev
+                and seg.sub_bridge_from_prev is None
             ):
                 prev_seg = segs[idx - 1]
+                eff_pre, eff_post = self._cross_contiguous_flight_window(prev_seg, seg)
                 dt_s = t - seg.start_sec
-                flight_dur = min(0.052, max(0.025, 0.70 * (seg.end_sec - seg.start_sec)))
-                if dt_s < flight_dur:
-                    a = dt_s / flight_dur
-                    q_hi0 = self._high_clear_pose(rig_h, prev_seg.q_hover, z_target=0.158)
-                    q_hi1 = self._high_clear_pose(rig_h, seg.q_hover, z_target=0.158)
-                    if a < 0.22:
-                        u = a / 0.22
-                        s, ds = self._smoothstep(u)
-                        return (1.0 - s) * prev_seg.q_press + s * q_hi0, ((q_hi0 - prev_seg.q_press) * ds) / (0.22 * flight_dur)
-                    if a < 0.72:
-                        u = (a - 0.22) / 0.50
-                        s, ds = self._quintic(u)
-                        return (1.0 - s) * q_hi0 + s * q_hi1, ((q_hi1 - q_hi0) * ds) / (0.50 * flight_dur)
-                    u = (a - 0.72) / 0.28
-                    s, ds = self._smoothstep(u)
-                    return (1.0 - s) * q_hi1 + s * seg.q_press, ((seg.q_press - q_hi1) * ds) / (0.28 * flight_dur)
-                if dt_s < 0.056:
-                    return seg.q_press, zeros
+                if dt_s < eff_post:
+                    return self._eval_cross_contiguous_flight(rig_h, prev_seg, seg, eff_pre, eff_post, eff_pre + dt_s)
+                # Hold landed cross-over posture rather than falling through into a duplicate hover flight,
+                # yielding only when an outgoing transition near seg.end_sec needs to take over.
+                next_seg = segs[idx + 1] if idx + 1 < len(segs) else None
+                if next_seg is not None and abs(next_seg.start_sec - seg.end_sec) < 1e-5:
+                    dt_e = seg.end_sec - t
+                    out_lead = max(self.PRE_ATTACK_SEC, self._early_lift_lead_sec(seg, next_seg), seg.reset_lead_sec)
+                    if dt_e <= out_lead:
+                        return None
+                return seg.q_press, zeros
         return None
 
     def target_at(self, hand: Hand, t: float) -> tuple[np.ndarray, np.ndarray]:

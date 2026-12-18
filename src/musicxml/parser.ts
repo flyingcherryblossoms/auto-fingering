@@ -29,6 +29,98 @@ export interface XmlDomDeps {
 
 export interface ParseMusicXmlOptions extends XmlDomDeps {
   singleStaffHandOverride?: Hand;
+  /**
+   * When true, keeps the parsed `xmlDoc` / `noteElementsByUid` materialized on the returned
+   * `ScoreDocument`. Defaults to false so large scores do not retain 100k+ XML DOM nodes in RAM;
+   * accessing `scoreDoc.xmlDoc` or `scoreDoc.noteElementsByUid` lazily re-parses from `rawXmlText`.
+   */
+  retainXmlDom?: boolean;
+}
+
+export interface ScoreXmlDomIndex {
+  xmlDoc: Document;
+  noteElementsByUid: Map<string, Element>;
+  originalFingeringByUid: Map<string, Element>;
+}
+
+interface LazyXmlDomSlot {
+  cache: ScoreXmlDomIndex | null;
+  release: () => void;
+}
+
+const lazyXmlDomSlots = new WeakMap<ScoreDocument, LazyXmlDomSlot>();
+
+/**
+ * Returns true if `scoreDoc` currently has a materialized XML DOM attached (without triggering lazy parsing).
+ */
+export function hasMaterializedXmlDom(scoreDoc: ScoreDocument): boolean {
+  const slot = lazyXmlDomSlots.get(scoreDoc);
+  if (slot) {
+    return slot.cache !== null;
+  }
+  return Boolean(scoreDoc.xmlDoc);
+}
+
+/**
+ * Releases any lazily materialized XML DOM held by `scoreDoc` so Blink/jsdom nodes can be garbage-collected.
+ */
+export function releaseScoreXmlDom(scoreDoc: ScoreDocument): void {
+  lazyXmlDomSlots.get(scoreDoc)?.release();
+}
+
+/**
+ * Parses `xmlText` into an XML `Document` and builds the `noteUid -> Element` maps
+ * matching `parseMusicXml`'s exact note enumeration order.
+ */
+export function parseMusicXmlDomIndex(xmlText: string, deps?: XmlDomDeps): ScoreXmlDomIndex {
+  const ParserCtor = deps?.DOMParser ?? globalThis.DOMParser;
+  if (!ParserCtor) {
+    throw new Error("DOMParser is not available in this environment.");
+  }
+  const parser = new ParserCtor();
+  const xmlDoc = parser.parseFromString(xmlText, "application/xml");
+  const parserError = xmlDoc.querySelector("parsererror");
+  if (parserError) {
+    throw new Error(`Invalid MusicXML: ${parserError.textContent?.trim() ?? "XML parse error"}`);
+  }
+  const root = xmlDoc.documentElement;
+  if (!root || root.localName !== "score-partwise") {
+    throw new Error("Only <score-partwise> MusicXML documents are supported.");
+  }
+
+  const noteElementsByUid = new Map<string, Element>();
+  const originalFingeringByUid = new Map<string, Element>();
+  let noteSeq = 0;
+
+  const parts = directChildrenByTag(root, "part");
+  parts.forEach((part, partIndex) => {
+    const partId = part.getAttribute("id") ?? `P${partIndex + 1}`;
+    const measures = directChildrenByTag(part, "measure");
+    measures.forEach((measure, measureIndex) => {
+      for (let i = 0; i < measure.children.length; i++) {
+        const child = measure.children[i];
+        if (child.localName !== "note") continue;
+        if (firstDirectChild(child, "rest") !== null) continue;
+        if (firstDirectChild(child, "pitch") === null) continue;
+
+        const noteUid = `${partId}-m${measureIndex}-n${noteSeq++}`;
+        noteElementsByUid.set(noteUid, child);
+
+        const notations = directChildrenByTag(child, "notations");
+        const allFingerings = notations.flatMap((notation) =>
+          directChildrenByTag(notation, "technical").flatMap((technical) =>
+            directChildrenByTag(technical, "fingering")
+          )
+        );
+        const { fingeringEl } = extractAnchorFingers(allFingerings);
+        if (fingeringEl) {
+          originalFingeringByUid.set(noteUid, fingeringEl.cloneNode(true) as Element);
+        }
+      }
+    });
+  });
+
+  return { xmlDoc, noteElementsByUid, originalFingeringByUid };
 }
 
 const STEP_TO_SEMITONE: Record<string, number> = {
@@ -1083,12 +1175,10 @@ export function parseMusicXml(xmlText: string, deps?: ParseMusicXmlOptions): Sco
     });
   });
 
-  const score: ScoreDocument = {
+  const score = {
     title,
-    xmlDoc,
     xmlDeclaration,
-    noteElementsByUid,
-    originalFingeringByUid,
+    rawXmlText: xmlText,
     noteEvents,
     onsetSlices,
     isSingleStaff,
@@ -1102,7 +1192,56 @@ export function parseMusicXml(xmlText: string, deps?: ParseMusicXmlOptions): Sco
     pedalIntervals,
     measureStructuralMeta,
     slurSpans: pairSlurSpans(slurEndpoints),
+  } as ScoreDocument;
+
+  const domDeps: XmlDomDeps = {
+    DOMParser: deps?.DOMParser,
+    XMLSerializer: deps?.XMLSerializer,
   };
+  const slot: LazyXmlDomSlot = {
+    cache: deps?.retainXmlDom
+      ? { xmlDoc, noteElementsByUid, originalFingeringByUid }
+      : null,
+    release: () => {
+      slot.cache = null;
+    },
+  };
+  lazyXmlDomSlots.set(score, slot);
+
+  const ensureDom = (): ScoreXmlDomIndex => {
+    if (!slot.cache) {
+      slot.cache = parseMusicXmlDomIndex(xmlText, domDeps);
+    }
+    return slot.cache;
+  };
+
+  Object.defineProperties(score, {
+    xmlDoc: {
+      enumerable: true,
+      configurable: true,
+      get: () => ensureDom().xmlDoc,
+      set: (value: Document) => {
+        ensureDom().xmlDoc = value;
+      },
+    },
+    noteElementsByUid: {
+      enumerable: true,
+      configurable: true,
+      get: () => ensureDom().noteElementsByUid,
+      set: (value: Map<string, Element>) => {
+        ensureDom().noteElementsByUid = value;
+      },
+    },
+    originalFingeringByUid: {
+      enumerable: true,
+      configurable: true,
+      get: () => ensureDom().originalFingeringByUid,
+      set: (value: Map<string, Element> | undefined) => {
+        ensureDom().originalFingeringByUid = value ?? new Map();
+      },
+    },
+  });
+
   computeMeasureHashes(score).forEach((hash, i) => {
     measureStructuralMeta[i].measureHash = hash;
   });

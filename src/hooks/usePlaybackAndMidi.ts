@@ -19,6 +19,7 @@ import {
   type CursorSyncTarget,
   type PlaybackEngine,
   type PlaybackFrame,
+  type PlaybackFrameChannel,
   type PlaybackState,
   type SpeedMultiplier,
 } from "../audio/playbackEngine";
@@ -156,6 +157,19 @@ export function usePlaybackAndMidi({
   const [cursorTarget, setCursorTarget] = useState<CursorSyncTarget | null>(null);
   const [playbackFrame, setPlaybackFrame] = useState<PlaybackFrame | null>(null);
   const playbackFrameRef = useRef<PlaybackFrame | null>(null);
+  const playbackFrameListenersRef = useRef<Set<() => void>>(new Set());
+  const playbackFrameChannel = useMemo<PlaybackFrameChannel>(
+    () => ({
+      getSnapshot: () => playbackFrameRef.current,
+      subscribe: (listener: () => void) => {
+        playbackFrameListenersRef.current.add(listener);
+        return () => {
+          playbackFrameListenersRef.current.delete(listener);
+        };
+      },
+    }),
+    [],
+  );
   const [abPickStep, setAbPickStep] = useState<AbPickStep>("idle");
   const [abPickStartMeasure, setAbPickStartMeasure] = useState<number | null>(null);
 
@@ -243,8 +257,21 @@ export function usePlaybackAndMidi({
       },
       onCursorSync: setCursorTarget,
       onFrame: (frame) => {
+        const prev = playbackFrameRef.current;
         playbackFrameRef.current = frame;
-        setPlaybackFrame(frame);
+        for (const listener of playbackFrameListenersRef.current) {
+          listener();
+        }
+        // Only trigger top-level App React re-render on playback state transitions
+        // (playing/paused/stopped) instead of 60 FPS continuous frames.
+        if (
+          frame === null ||
+          prev === null ||
+          frame.state !== prev.state ||
+          frame.state !== "playing"
+        ) {
+          setPlaybackFrame(frame);
+        }
       },
       onMetronomeBeat: (beat) => {
         activeMetronomeBeatRef.current = beat;
@@ -590,6 +617,7 @@ export function usePlaybackAndMidi({
     cursorTarget,
     playbackFrame,
     playbackFrameRef,
+    playbackFrameChannel,
     abPickStep,
     setAbPickStep,
     abPickStartMeasure,

@@ -70,13 +70,20 @@ export class BackendHandSimulationProvider implements HandSimulationProvider {
   private focusEpoch = 0;
   private requestSeq = 0;
   private inflightController: AbortController | null = null;
+  private inflightFocus: {
+    hash: string;
+    epoch: number;
+    startSec: number;
+    endSec: number;
+    lastSec: number;
+  } | null = null;
 
   constructor(options: BackendHandSimulationProviderOptions = {}) {
     this.client = options.client ?? new HandSimClient(options.clientOptions);
     this.streamingClient = new StreamingHandSimClient(this.client, options.streamingOptions);
     this.streamingEnabled = options.streaming ?? !this.client.usesCustomFetch;
     this.sampleRateHz = options.sampleRateHz ?? 60;
-    this.maxCachedScores = options.maxCachedScores ?? 16;
+    this.maxCachedScores = options.maxCachedScores ?? 3;
     this.sessionId = options.sessionId ?? generateSessionId();
   }
 
@@ -98,6 +105,7 @@ export class BackendHandSimulationProvider implements HandSimulationProvider {
   }
 
   private cancelInflight(): void {
+    this.inflightFocus = null;
     this.streamingClient.abortFocus();
     if (this.inflightController) {
       this.inflightController.abort();
@@ -145,12 +153,37 @@ export class BackendHandSimulationProvider implements HandSimulationProvider {
       !this.streamingEnabled ||
       !this.activeTimeline ||
       !this.currentHash ||
-      this.currentStatus === "unavailable"
+      this.currentStatus === "unavailable" ||
+      this.activeTimeline.complete
     ) {
       return;
     }
 
-    if (this.activeTimeline.hasCoverageFor(scoreSec) || this.activeTimeline.complete) {
+    let requestSec: number | null = null;
+    if (!this.activeTimeline.hasCoverageFor(scoreSec)) {
+      requestSec = scoreSec;
+    } else if (!(this.inflightFocus && this.inflightFocus.hash === this.currentHash)) {
+      const maxProbe = this.activeTimeline.scoreEndSec - 0.05;
+      for (const offset of [0.5, 1.5, 2.5]) {
+        const probeSec = Math.min(maxProbe, scoreSec + offset);
+        if (probeSec > scoreSec && !this.activeTimeline.hasCoverageFor(probeSec)) {
+          requestSec = probeSec;
+          break;
+        }
+      }
+    }
+    if (requestSec === null) {
+      return;
+    }
+
+    if (
+      this.inflightFocus &&
+      this.inflightFocus.hash === this.currentHash &&
+      requestSec >= this.inflightFocus.startSec - 1e-6 &&
+      requestSec <= this.inflightFocus.endSec + 1e-6 &&
+      Math.abs(requestSec - this.inflightFocus.lastSec) < 0.35
+    ) {
+      this.inflightFocus.lastSec = requestSec;
       return;
     }
 
@@ -164,32 +197,48 @@ export class BackendHandSimulationProvider implements HandSimulationProvider {
       this.inflightController = controller;
     }
 
-    const priorityRange = buildPriorityWindowRange(scoreSec, contacts);
+    const priorityRange = buildPriorityWindowRange(requestSec, contacts);
+    const rangeStart = priorityRange.windowStartSec ?? Math.max(0, requestSec - 0.5);
+    const rangeEnd = priorityRange.windowEndSec ?? requestSec + 1.0;
+    this.inflightFocus = {
+      hash,
+      epoch,
+      startSec: rangeStart,
+      endSec: rangeEnd,
+      lastSec: requestSec,
+    };
+
     const request = createHandSimRequest(contacts, {
       sampleRateHz: this.sampleRateHz,
       handSpanProfile: this.currentHandSpanProfile,
-      focusSec: scoreSec,
+      focusSec: requestSec,
       sessionId: this.sessionId,
       focusEpoch: epoch,
       ...priorityRange,
     });
 
-    void this.streamingClient.prioritizeFocus(
-      request,
-      timeline,
-      controller.signal,
-      {
-        isCurrent: () => seq === this.requestSeq && this.currentHash === hash,
-        onUpdate: (updatedTimeline) => {
-          if (seq !== this.requestSeq || this.currentHash !== hash) return;
-          this.activeTimeline = updatedTimeline;
-          this.currentStatus = "ready";
-          this.notify();
+    void this.streamingClient
+      .prioritizeFocus(
+        request,
+        timeline,
+        controller.signal,
+        {
+          isCurrent: () => seq === this.requestSeq && this.currentHash === hash,
+          onUpdate: (updatedTimeline) => {
+            if (seq !== this.requestSeq || this.currentHash !== hash) return;
+            this.activeTimeline = updatedTimeline;
+            this.currentStatus = "ready";
+            this.notify();
+          },
         },
-      },
-      epoch,
-      () => this.focusEpoch
-    );
+        epoch,
+        () => this.focusEpoch
+      )
+      .finally(() => {
+        if (this.inflightFocus?.epoch === epoch) {
+          this.inflightFocus = null;
+        }
+      });
   }
 
   async syncPostureIndex(
@@ -299,11 +348,12 @@ export class BackendHandSimulationProvider implements HandSimulationProvider {
     const timeline = cached ?? new ScoreWindowTimeline(contactsHash, this.sampleRateHz);
     this.storeTimelineLru(contactsHash, timeline, contacts);
 
-    const priorityRange = buildPriorityWindowRange(this.focusSec, contacts);
+    const initialFocusSec = this.focusSec ?? 0;
+    const priorityRange = buildPriorityWindowRange(initialFocusSec, contacts);
     const request = createHandSimRequest(contacts, {
       sampleRateHz: this.sampleRateHz,
       handSpanProfile,
-      focusSec: this.focusSec,
+      focusSec: this.focusSec ?? initialFocusSec,
       previousContactsHash: prevHash,
       invalidatedPhraseIds:
         invalidatedPhraseIds && invalidatedPhraseIds.length > 0 ? invalidatedPhraseIds : undefined,

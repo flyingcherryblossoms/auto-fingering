@@ -3,8 +3,16 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { JSDOM } from "jsdom";
 import { readMxlContainer } from "../src/musicxml/mxl";
-import { parseMusicXml } from "../src/musicxml/parser";
-import { writeFingeringsToScore, serializeScoreDocument } from "../src/musicxml/writer";
+import {
+  hasMaterializedXmlDom,
+  parseMusicXml,
+  releaseScoreXmlDom,
+} from "../src/musicxml/parser";
+import {
+  writeFingeringsToScore,
+  serializeScoreDocument,
+  writeFingeringsToXml,
+} from "../src/musicxml/writer";
 
 function createJsdomDom(): { DOMParser: typeof DOMParser; XMLSerializer: typeof XMLSerializer } {
   const dom = new JSDOM("");
@@ -690,5 +698,32 @@ describe("musicxml pipeline seam: parseMusicXml", () => {
     const reloaded = parseMusicXml(out, { DOMParser });
     expect(reloaded.noteEvents[0].isArpeggiated).toBe(true);
     expect(reloaded.noteEvents[1].isArpeggiated).toBe(true);
+  });
+
+  it("defers XML DOM retention by default and exports losslessly via writeFingeringsToXml without materializing scoreDoc.xmlDoc", () => {
+    const { DOMParser, XMLSerializer } = createJsdomDom();
+    const xml = readFileSync(
+      resolve(__dirname, "../test-corpus/01-single-staff-melody.musicxml"),
+      "utf-8"
+    );
+    const doc = parseMusicXml(xml, { DOMParser });
+
+    expect(hasMaterializedXmlDom(doc)).toBe(false);
+
+    const fingerMap = Object.fromEntries(doc.noteEvents.map((ev, idx) => [ev.noteUid, ((idx % 5) + 1) as 1 | 2 | 3 | 4 | 5]));
+    const exported = writeFingeringsToXml(doc, fingerMap, undefined, { DOMParser, XMLSerializer });
+    expect(hasMaterializedXmlDom(doc)).toBe(false);
+
+    const reloaded = parseMusicXml(exported, { DOMParser });
+    expect(reloaded.noteEvents).toHaveLength(doc.noteEvents.length);
+    for (let i = 0; i < doc.noteEvents.length; i++) {
+      expect(reloaded.noteEvents[i].anchorFinger).toBe(((i % 5) + 1));
+    }
+
+    // Direct DOM access still lazily materializes and can be released afterward.
+    expect(doc.xmlDoc.documentElement.localName).toBe("score-partwise");
+    expect(hasMaterializedXmlDom(doc)).toBe(true);
+    releaseScoreXmlDom(doc);
+    expect(hasMaterializedXmlDom(doc)).toBe(false);
   });
 });

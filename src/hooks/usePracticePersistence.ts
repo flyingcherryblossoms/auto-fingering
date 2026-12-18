@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useStudioStore, type StudioState } from "../store/useStudioStore";
 import { exportMxlContainer } from "../musicxml/mxl";
+import { parseMusicXml } from "../musicxml/parser";
 import { importPracticeBackup, type BackupImportResolutions } from "../persistence/backupMerge";
 import { createIndexedDbStorage } from "../persistence/indexedDbStorage";
 import { createInMemoryStorage } from "../persistence/inMemoryStorage";
@@ -24,13 +25,21 @@ interface WorkspaceSnapshot {
 
 function repairInHistory(rawXmlText: string, history: StudioState["history"]): CurrentWorkspace["repair"] {
   const isAlternate = (snapshot: StudioState["history"]["past"][number]) =>
-    snapshot.scoreDoc && snapshot.rawXmlText && snapshot.rawXmlText !== rawXmlText;
+    Boolean(snapshot.rawXmlText && snapshot.rawXmlText !== rawXmlText);
   const future = history.future.find(isAlternate);
   // Future takes precedence after an Undo, so the repair can be redone after refresh.
   const alternate = future ?? [...history.past].reverse().find(isAlternate);
-  if (!alternate?.scoreDoc || !alternate.rawXmlText) return undefined;
+  if (!alternate?.rawXmlText) return undefined;
+  const scoreDoc =
+    alternate.scoreDoc ??
+    parseMusicXml(
+      alternate.rawXmlText,
+      alternate.singleStaffHandOverride
+        ? { singleStaffHandOverride: alternate.singleStaffHandOverride }
+        : undefined
+    );
   return { direction: future ? "redo" : "undo", alternate: {
-    scoreDoc: alternate.scoreDoc, rawXmlText: alternate.rawXmlText,
+    scoreDoc, rawXmlText: alternate.rawXmlText,
     anchors: alternate.anchors, removedRawAnchorUids: alternate.removedRawAnchorUids,
   } };
 }

@@ -322,3 +322,67 @@ def test_websocket_streaming_and_superseded_epoch_cancellation() -> None:
             assert final_msg is not None
             assert final_msg["complete"] is True
             assert len(final_msg["readyWindowIndices"]) == final_msg["totalWindows"]
+
+
+def test_reused_windows_share_compressed_buffers_and_release_preserve_candidates() -> None:
+    base_contacts = _multi_phrase_long_contacts(lh_finger_p1=3, rh_finger_p1=3)
+    edited_contacts = _multi_phrase_long_contacts(lh_finger_p1=3, rh_finger_p1=2)
+
+    base_payload = _make_payload(base_contacts, sample_rate_hz=20.0, focus_sec=0.5, session_id="mem-s")
+    edited_payload = _make_payload(
+        edited_contacts,
+        sample_rate_hz=20.0,
+        focus_sec=4.5,
+        previous_contacts_hash=base_payload["contactsHash"],
+        invalidated_phrase_ids=[1],
+        session_id="mem-s",
+    )
+
+    from app.protocol import HandSimRequest
+
+    sim = MuJoCoHandSimulator()
+    scheduler = WindowedSimulationScheduler(sim)
+    try:
+        req1 = HandSimRequest.model_validate(base_payload)
+        scheduler.simulate_priority_window(req1, schedule_background=True)
+        assert scheduler.wait_for_complete(req1.contactsHash, timeout_sec=15.0)
+        entry1 = scheduler._cache[(req1.contactsHash, 20.0)]
+
+        req2 = HandSimRequest.model_validate(edited_payload)
+        scheduler.simulate_priority_window(req2, schedule_background=True)
+        assert scheduler.wait_for_complete(req2.contactsHash, timeout_sec=15.0)
+        entry2 = scheduler._cache[(req2.contactsHash, 20.0)]
+
+        assert len(entry2.reused_window_indices) >= 1
+        for idx in entry2.reused_window_indices:
+            assert entry2.windows[idx]._packed_frames is entry1.windows[idx]._packed_frames
+        # Once all windows finish, preserve_candidates must not retain old CachedWindow objects.
+        assert len(entry2.preserve_candidates) == 0
+    finally:
+        scheduler.close()
+
+
+def test_websocket_stream_delivers_remaining_cached_windows_when_server_already_complete() -> None:
+    contacts = _multi_phrase_long_contacts()
+    payload = _make_payload(contacts, sample_rate_hz=20.0, focus_sec=0.2, session_id="ws-cached")
+
+    with TestClient(app) as client:
+        # Warm full cache first
+        res = client.post("/api/physics/simulate-window", json=payload)
+        assert res.status_code == 200
+        assert get_scheduler().wait_for_complete(payload["contactsHash"], timeout_sec=20.0)
+
+        # Now stream via WS starting from Window 0 only; WS must still push remaining cached windows
+        ws_req = {**payload, "windowStartSec": 0.0, "windowEndSec": 1.0}
+        with client.websocket_connect("/api/physics/ws") as ws:
+            ws.send_json({"type": "stream", "request": ws_req})
+            first = ws.receive_json()
+            assert first["complete"] is True
+            assert first["totalWindows"] > 1
+            max_time = max(f["timeSec"] for f in first["frames"])
+            assert max_time <= 1.05
+
+            follow_up = ws.receive_json()
+            assert len(follow_up["frames"]) > 0
+            all_times = [f["timeSec"] for f in first["frames"]] + [f["timeSec"] for f in follow_up["frames"]]
+            assert max(all_times) >= float(first["scoreEndSec"]) - 0.1

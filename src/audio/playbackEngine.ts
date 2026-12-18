@@ -45,6 +45,11 @@ export interface PlaybackFrame {
   state: PlaybackState;
 }
 
+export interface PlaybackFrameChannel {
+  getSnapshot(): PlaybackFrame | null;
+  subscribe(listener: () => void): () => void;
+}
+
 export interface ScheduledPlaybackNote {
   noteUid: string;
   sliceId: string;
@@ -748,7 +753,10 @@ export function createPlaybackEngine(deps: PlaybackEngineDeps): PlaybackEngine {
 
       if (scoreSec >= activeSchedule.totalDurationSec && nextNoteIndex >= activeSchedule.notes.length) {
         clearTimers();
+        activeDoc = null;
         activeSchedule = null;
+        activeScoreBeats = [];
+        visualBeatTimeline = [];
         pausedScoreSec = null;
         lastEmittedBeatKey = null;
         setState("stopped");
@@ -1144,7 +1152,10 @@ export function createPlaybackEngine(deps: PlaybackEngineDeps): PlaybackEngine {
 
         if (scoreSec >= endScoreSec - 1e-6 && nextNoteIndex >= activeSchedule.notes.length) {
           clearTimers();
+          activeDoc = null;
           activeSchedule = null;
+          activeScoreBeats = [];
+          visualBeatTimeline = [];
           activeSegmentMetronomeMode = null;
           pausedScoreSec = null;
           lastEmittedBeatKey = null;
@@ -1184,7 +1195,9 @@ export function createPlaybackEngine(deps: PlaybackEngineDeps): PlaybackEngine {
       clearTimers();
       deps.audioEngine.stopAll();
       metronomeAudio.stopAll();
+      activeDoc = null;
       activeSchedule = null;
+      activeScoreBeats = [];
       activeSegmentMetronomeMode = null;
       visualBeatTimeline = [];
       pausedScoreSec = null;

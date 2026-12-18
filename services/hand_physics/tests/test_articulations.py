@@ -19,6 +19,7 @@ from app.protocol import (
     KeyContactInput,
     compute_key_contacts_hash,
     is_black_key,
+    key_x_mm,
 )
 from app.simulator import MuJoCoHandSimulator
 from app.validator import (
@@ -557,3 +558,67 @@ def test_zuiweida_measure1_crossing_passage_eliminates_strobe_failures(
     assert lh_hidden <= 20
     assert rh_hidden <= 16
     assert rh_flips <= 12
+
+
+def test_zuiweida_m1_m2_high_precision_cross_hand_arrives_on_beat(
+    simulator: MuJoCoHandSimulator,
+) -> None:
+    # Exact zuiweida.mxl Measure 1-2 contacts (0..4.528s) with high-precision fingerings:
+    # M1 LH: 3(G4), 1(Bb5), 5(G4), 2(Bb5); M1 RH: 4(D5), 2(Bb4), 1(G4), 5(G5), then 3,2,1,5
+    # M2 LH: 5(F4), 2(Bb5), 5(F4), 2(Bb5); M2 RH: 3(D5), 2(Bb4), 1(A4), 5(A5), then 1,2,1,5
+    contacts = [
+        _contact("LH", 3, 67, 0.0, 0.283019),
+        _contact("RH", 4, 74, 0.0, 0.141509),
+        _contact("RH", 2, 70, 0.141509, 0.283019),
+        _contact("RH", 1, 67, 0.283019, 0.424528),
+        _contact("RH", 5, 79, 0.424528, 0.566038),
+        _contact("LH", 1, 82, 0.566038, 1.132075),
+        _contact("RH", 3, 74, 0.566038, 0.707547),
+        _contact("RH", 2, 70, 0.707547, 0.849057),
+        _contact("RH", 1, 67, 0.849057, 0.990566),
+        _contact("RH", 5, 79, 0.990566, 1.132075),
+        _contact("LH", 5, 67, 1.132075, 1.415094),
+        _contact("RH", 3, 74, 1.132075, 1.273585),
+        _contact("RH", 2, 70, 1.273585, 1.415094),
+        _contact("RH", 1, 67, 1.415094, 1.556604),
+        _contact("RH", 5, 79, 1.556604, 1.698113),
+        _contact("LH", 2, 82, 1.698113, 2.264151),
+        _contact("RH", 3, 74, 1.698113, 1.839623),
+        _contact("RH", 2, 70, 1.839623, 1.981132),
+        _contact("RH", 1, 67, 1.981132, 2.122642),
+        _contact("RH", 5, 79, 2.122642, 2.264151),
+        _contact("LH", 5, 65, 2.264151, 2.830189),
+        _contact("RH", 3, 74, 2.264151, 2.405660),
+        _contact("RH", 2, 70, 2.405660, 2.547170),
+        _contact("RH", 1, 69, 2.547170, 2.688679),
+        _contact("RH", 5, 81, 2.688679, 2.830189),
+        _contact("LH", 2, 82, 2.830189, 3.396226),
+        _contact("RH", 1, 74, 2.830189, 2.971698),
+        _contact("RH", 2, 70, 2.971698, 3.113208),
+        _contact("RH", 1, 69, 3.113208, 3.254717),
+        _contact("RH", 5, 81, 3.254717, 3.396226),
+        _contact("LH", 5, 65, 3.396226, 3.962264),
+        _contact("RH", 1, 74, 3.396226, 3.537736),
+        _contact("RH", 2, 70, 3.537736, 3.679245),
+        _contact("RH", 1, 69, 3.679245, 3.820755),
+        _contact("RH", 5, 81, 3.820755, 3.962264),
+        _contact("LH", 2, 82, 3.962264, 4.528302),
+        _contact("RH", 1, 74, 3.962264, 4.103774),
+        _contact("RH", 2, 70, 4.103774, 4.245283),
+        _contact("RH", 1, 69, 4.245283, 4.386792),
+        _contact("RH", 5, 81, 4.386792, 4.528302),
+    ]
+    frames = _simulate_contacts(simulator, contacts, sample_rate_hz=30, window_end_sec=4.528302)
+    m1_m2 = [f for f in frames if f.timeSec <= 4.528302 + 1e-6]
+
+    f_f4 = min(m1_m2, key=lambda f: abs(f.timeSec - 2.300))
+    f_bb5 = min(m1_m2, key=lambda f: abs(f.timeSec - 2.867))
+    assert abs(f_f4.hands.LH.tipPositionsMm[4][0] - key_x_mm(65)) <= 18.0
+    assert abs(f_bb5.hands.LH.tipPositionsMm[1][0] - key_x_mm(82)) <= 18.0
+
+    max_ov = max(max(f.hands.LH.maxOverlapMm, f.hands.RH.maxOverlapMm) for f in m1_m2)
+    lh_hidden = sum(1 for f in m1_m2 if f.hands.LH.hidden)
+    rh_hidden = sum(1 for f in m1_m2 if f.hands.RH.hidden)
+    assert max_ov <= 5.5
+    assert lh_hidden <= 24
+    assert rh_hidden <= 14

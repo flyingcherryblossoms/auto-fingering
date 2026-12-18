@@ -317,7 +317,7 @@ const solutionIndices = new WeakMap<SolveResult, {
   hpStartSliceIds: Set<string>;
   clusters?: {
     staticResult: StaticChunkingResult;
-    scoreDoc: StaticScoreInput;
+    scoreDocRef: WeakRef<StaticScoreInput>;
     byMode: Map<PracticeMode, PassageCluster[]>;
   };
 }>();
@@ -742,8 +742,15 @@ export function analyzeMotorOverlay(
   // Repeating a practice attempt changes empirical junction risk only.
   // Recompare every note in a repeated passage on a new score or fingering.
   const index = indexSolution(solveResult);
-  if (index.clusters?.staticResult !== staticResult || index.clusters.scoreDoc !== scoreDoc) {
-    index.clusters = { staticResult, scoreDoc, byMode: new Map() };
+  if (
+    index.clusters?.staticResult !== staticResult ||
+    index.clusters.scoreDocRef.deref() !== scoreDoc
+  ) {
+    index.clusters = {
+      staticResult,
+      scoreDocRef: new WeakRef(scoreDoc),
+      byMode: new Map(),
+    };
   }
   const byMode = index.clusters.byMode;
   let passageClusters = byMode.get(practiceMode);

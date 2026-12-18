@@ -11,10 +11,13 @@ export const DEFAULT_REMOTE_API_BASE = "/api/fingering";
 
 export interface RemoteServiceHealth {
   ok: boolean;
+  mode?: string;
   device?: string;
   baseModels?: number;
   refiners?: number;
   version?: string;
+  modelFingerprint?: string;
+  cacheEntries?: number;
   error?: string;
 }
 
@@ -29,7 +32,10 @@ interface RemotePredictResponse {
   hands: Partial<Record<Hand, RemoteHandPrediction>>;
   structured_weights?: Partial<StructuredPriorWeights>;
   device?: string;
+  mode?: string;
   cached?: boolean;
+  cache_source?: string;
+  model_fingerprint?: string;
   elapsed_ms?: number;
 }
 
@@ -41,8 +47,24 @@ interface EncodedHandPayload {
   noteUids: string[];
 }
 
-const REQUEST_CACHE_LIMIT = 8;
+interface PersistedRemotePriorRecord {
+  cacheKey: string;
+  scoreKey: string;
+  baseUrl: string;
+  modelFingerprint?: string;
+  response: RemotePredictResponse;
+  lastAccessedAtMs: number;
+}
+
+const REQUEST_CACHE_LIMIT = 16;
+const IDB_NAME = "auto-fingering-remote-prior-v1";
+const IDB_STORE = "priors";
+const IDB_MAX_ENTRIES = 32;
+
 const priorCache = new Map<string, FingeringPrior>();
+const scorePriorCache = new Map<string, FingeringPrior>();
+const knownModelFingerprints = new Map<string, string>();
+let idbPromise: Promise<IDBDatabase | null> | null = null;
 
 function normalizeBaseUrl(baseUrl?: string): string {
   const trimmed = baseUrl?.trim();
@@ -125,16 +147,200 @@ function buildRequestKey(
   ]);
 }
 
-function rememberPrior(key: string, prior: FingeringPrior): void {
+function buildScoreKey(
+  endpointUrl: string,
+  payloads: readonly EncodedHandPayload[]
+): string {
+  return JSON.stringify([
+    endpointUrl,
+    payloads.map(p => [p.hand, Number(p.sec.toFixed(6)), p.notes]),
+  ]);
+}
+
+function rememberPrior(key: string, scoreKey: string, prior: FingeringPrior): void {
+  priorCache.delete(key);
   priorCache.set(key, prior);
-  if (priorCache.size > REQUEST_CACHE_LIMIT) {
+  while (priorCache.size > REQUEST_CACHE_LIMIT) {
     const first = priorCache.keys().next().value;
-    if (first !== undefined) priorCache.delete(first);
+    if (first === undefined) break;
+    priorCache.delete(first);
   }
+  scorePriorCache.delete(scoreKey);
+  scorePriorCache.set(scoreKey, prior);
+  while (scorePriorCache.size > REQUEST_CACHE_LIMIT) {
+    const first = scorePriorCache.keys().next().value;
+    if (first === undefined) break;
+    scorePriorCache.delete(first);
+  }
+}
+
+function openRemotePriorDb(): Promise<IDBDatabase | null> {
+  if (typeof globalThis.indexedDB === "undefined") return Promise.resolve(null);
+  if (idbPromise) return idbPromise;
+  idbPromise = new Promise<IDBDatabase | null>((resolve) => {
+    try {
+      const req = globalThis.indexedDB.open(IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(IDB_STORE)) {
+          const store = db.createObjectStore(IDB_STORE, { keyPath: "cacheKey" });
+          store.createIndex("byScoreKey", "scoreKey", { unique: false });
+          store.createIndex("byLastAccessed", "lastAccessedAtMs", { unique: false });
+        }
+      };
+      req.onsuccess = () => {
+        const db = req.result;
+        db.onversionchange = () => {
+          db.close();
+          idbPromise = null;
+        };
+        resolve(db);
+      };
+      req.onerror = () => {
+        idbPromise = null;
+        resolve(null);
+      };
+    } catch {
+      idbPromise = null;
+      resolve(null);
+    }
+  });
+  return idbPromise;
+}
+
+function isRecordCompatible(record: PersistedRemotePriorRecord, base: string): boolean {
+  const expectedFp = knownModelFingerprints.get(base);
+  if (!expectedFp || !record.modelFingerprint) return true;
+  return record.modelFingerprint === expectedFp;
+}
+
+async function readPersistedPriorByKey(
+  cacheKey: string,
+  base: string
+): Promise<RemotePredictResponse | null> {
+  const db = await openRemotePriorDb();
+  if (!db) return null;
+  return new Promise<RemotePredictResponse | null>((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, "readwrite");
+      const store = tx.objectStore(IDB_STORE);
+      const getReq = store.get(cacheKey);
+      getReq.onsuccess = () => {
+        const record = getReq.result as PersistedRemotePriorRecord | undefined;
+        if (!record || !record.response) {
+          resolve(null);
+          return;
+        }
+        if (!isRecordCompatible(record, base)) {
+          store.delete(cacheKey);
+          resolve(null);
+          return;
+        }
+        record.lastAccessedAtMs = Date.now();
+        try {
+          store.put(record);
+        } catch {
+          /* ignore */
+        }
+        resolve(record.response);
+      };
+      getReq.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function readPersistedPriorByScoreKey(
+  scoreKey: string,
+  base: string
+): Promise<RemotePredictResponse | null> {
+  const db = await openRemotePriorDb();
+  if (!db) return null;
+  return new Promise<RemotePredictResponse | null>((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, "readonly");
+      const index = tx.objectStore(IDB_STORE).index("byScoreKey");
+      const getAllReq = index.getAll(scoreKey);
+      getAllReq.onsuccess = () => {
+        const records = (getAllReq.result as PersistedRemotePriorRecord[] | undefined) ?? [];
+        const valid = records
+          .filter(r => r && r.response && isRecordCompatible(r, base))
+          .sort((a, b) => b.lastAccessedAtMs - a.lastAccessedAtMs);
+        resolve(valid[0]?.response ?? null);
+      };
+      getAllReq.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function writePersistedPrior(record: PersistedRemotePriorRecord): Promise<void> {
+  const db = await openRemotePriorDb();
+  if (!db) return;
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, "readwrite");
+      const store = tx.objectStore(IDB_STORE);
+      store.put(record);
+      const countReq = store.count();
+      countReq.onsuccess = () => {
+        const overflow = countReq.result - IDB_MAX_ENTRIES;
+        if (overflow <= 0) return;
+        let toDelete = overflow;
+        const cursorReq = store.index("byLastAccessed").openCursor();
+        cursorReq.onsuccess = () => {
+          const cursor = cursorReq.result;
+          if (!cursor || toDelete <= 0) return;
+          cursor.delete();
+          toDelete -= 1;
+          cursor.continue();
+        };
+      };
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+      tx.onabort = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
 }
 
 export function clearRemotePriorCache(): void {
   priorCache.clear();
+  scorePriorCache.clear();
+  knownModelFingerprints.clear();
+  if (typeof globalThis.indexedDB !== "undefined") {
+    void openRemotePriorDb().then((db) => {
+      if (!db) return;
+      try {
+        const tx = db.transaction(IDB_STORE, "readwrite");
+        tx.objectStore(IDB_STORE).clear();
+      } catch {
+        /* ignore */
+      }
+    });
+  }
+}
+
+export async function clearRemotePriorCacheAsync(): Promise<void> {
+  priorCache.clear();
+  scorePriorCache.clear();
+  knownModelFingerprints.clear();
+  const db = await openRemotePriorDb();
+  if (!db) return;
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, "readwrite");
+      tx.objectStore(IDB_STORE).clear();
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+      tx.onabort = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
 }
 
 export async function checkRemoteServiceHealth(
@@ -150,12 +356,22 @@ export async function checkRemoteServiceHealth(
       return { ok: false, error: `HTTP ${res.status}` };
     }
     const data = (await res.json()) as Record<string, unknown>;
+    const modelFingerprint =
+      typeof data.model_fingerprint === "string" && data.model_fingerprint
+        ? data.model_fingerprint
+        : undefined;
+    if (modelFingerprint) {
+      knownModelFingerprints.set(base, modelFingerprint);
+    }
     return {
       ok: Boolean(data.ok),
+      mode: typeof data.mode === "string" ? data.mode : undefined,
       device: typeof data.device === "string" ? data.device : undefined,
       baseModels: typeof data.base_models === "number" ? data.base_models : undefined,
       refiners: typeof data.refiners === "number" ? data.refiners : undefined,
       version: typeof data.version === "string" ? data.version : undefined,
+      modelFingerprint,
+      cacheEntries: typeof data.cache_entries === "number" ? data.cache_entries : undefined,
     };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
@@ -240,12 +456,44 @@ function createRemotePriorFromResponse(
   };
 }
 
+export async function getCachedRemotePriorForScore(
+  onsetSlices: readonly OnsetSlice[],
+  options?: {
+    ignoreExistingFingerings?: boolean;
+    baseUrl?: string;
+  }
+): Promise<FingeringPrior | null> {
+  const ignore = Boolean(options?.ignoreExistingFingerings);
+  const payloads: EncodedHandPayload[] = [];
+  const rh = encodeHandPayload(onsetSlices, "RH", ignore);
+  const lh = encodeHandPayload(onsetSlices, "LH", ignore);
+  if (rh) payloads.push(rh);
+  if (lh) payloads.push(lh);
+  if (payloads.length === 0) return null;
+
+  const base = normalizeBaseUrl(options?.baseUrl);
+  const exactKey = buildRequestKey(base, payloads);
+  const exactMem = priorCache.get(exactKey);
+  if (exactMem) return exactMem;
+
+  const scoreKey = buildScoreKey(base, payloads);
+  const scoreMem = scorePriorCache.get(scoreKey);
+  if (scoreMem) return scoreMem;
+
+  const persisted = await readPersistedPriorByScoreKey(scoreKey, base);
+  if (!persisted) return null;
+  const prior = createRemotePriorFromResponse(payloads, persisted);
+  rememberPrior(exactKey, scoreKey, prior);
+  return prior;
+}
+
 export async function fetchStructuredRemotePrior(
   onsetSlices: readonly OnsetSlice[],
   options?: {
     ignoreExistingFingerings?: boolean;
     baseUrl?: string;
     fetchFn?: typeof fetch;
+    bypassCache?: boolean;
   }
 ): Promise<FingeringPrior> {
   const ignore = Boolean(options?.ignoreExistingFingerings);
@@ -261,8 +509,19 @@ export async function fetchStructuredRemotePrior(
 
   const base = normalizeBaseUrl(options?.baseUrl);
   const cacheKey = buildRequestKey(base, payloads);
-  const cached = priorCache.get(cacheKey);
-  if (cached) return cached;
+  const scoreKey = buildScoreKey(base, payloads);
+
+  if (!options?.bypassCache) {
+    const cached = priorCache.get(cacheKey);
+    if (cached) return cached;
+
+    const persisted = await readPersistedPriorByKey(cacheKey, base);
+    if (persisted) {
+      const prior = createRemotePriorFromResponse(payloads, persisted);
+      rememberPrior(cacheKey, scoreKey, prior);
+      return prior;
+    }
+  }
 
   const fetcher = options?.fetchFn ?? globalThis.fetch?.bind(globalThis);
   if (!fetcher) {
@@ -282,6 +541,7 @@ export async function fetchStructuredRemotePrior(
       anchors: p.anchors,
       other_hand_notes: otherMap[p.hand],
     })),
+    ...(options?.bypassCache ? { bypass_cache: true } : {}),
   };
 
   const res = await fetcher(`${base}/predict`, {
@@ -294,7 +554,18 @@ export async function fetchStructuredRemotePrior(
     throw new Error(`高精度指法服务不可用 (${res.status})${detail ? `: ${detail}` : ""}`);
   }
   const data = (await res.json()) as RemotePredictResponse;
+  if (typeof data.model_fingerprint === "string" && data.model_fingerprint) {
+    knownModelFingerprints.set(base, data.model_fingerprint);
+  }
   const prior = createRemotePriorFromResponse(payloads, data);
-  rememberPrior(cacheKey, prior);
+  rememberPrior(cacheKey, scoreKey, prior);
+  await writePersistedPrior({
+    cacheKey,
+    scoreKey,
+    baseUrl: base,
+    modelFingerprint: data.model_fingerprint ?? knownModelFingerprints.get(base),
+    response: data,
+    lastAccessedAtMs: Date.now(),
+  });
   return prior;
 }

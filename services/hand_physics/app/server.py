@@ -184,6 +184,7 @@ async def physics_ws(websocket: WebSocket) -> None:
                     exclude_indices=seen,
                     sample_rate_hz=sample_rate_hz,
                     wait_ms=250,
+                    max_windows=12,
                 )
                 if batch is None:
                     return
@@ -241,12 +242,23 @@ async def physics_ws(websocket: WebSocket) -> None:
                     await stop_stream_task()
                     first_res = await asyncio.to_thread(scheduler.simulate_priority_window, req)
                     await safe_send(first_res.model_dump(exclude_none=True))
-                    if not first_res.complete:
+                    step = max(1e-6, float(first_res.windowSizeSec or 1.0))
+                    score_start = float(first_res.scoreStartSec or 0.0)
+                    total_windows = int(first_res.totalWindows or 1)
+                    sent_indices = [
+                        idx
+                        for idx in (first_res.readyWindowIndices or [])
+                        if (score_start + (idx + 1) * step) > first_res.windowStartSec + 1e-6
+                        and (score_start + idx * step) < first_res.windowEndSec - 1e-6
+                    ]
+                    if not sent_indices and first_res.frames and first_res.readyWindowIndices:
+                        sent_indices = [first_res.readyWindowIndices[0]]
+                    if not first_res.complete or len(sent_indices) < total_windows:
                         stream_task = asyncio.create_task(
                             stream_remaining(
                                 first_res.contactsHash,
                                 first_res.sampleRateHz,
-                                first_res.readyWindowIndices or [],
+                                sent_indices,
                                 req.focusEpoch,
                             )
                         )

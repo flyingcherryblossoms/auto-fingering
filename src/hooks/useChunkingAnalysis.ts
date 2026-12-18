@@ -83,6 +83,12 @@ export function useChunkingAnalysis({
   const [inspectedClusterInstanceId, setInspectedClusterInstanceId] = useState<string | null>(
     null,
   );
+  const rawStaticResultRef = useRef<StaticChunkingResult | null>(null);
+  rawStaticResultRef.current = rawStaticResult;
+  const chunkOverridesRef = useRef<ChunkOverrides | undefined>(undefined);
+  chunkOverridesRef.current = chunkOverrides;
+  const perfCueOverridesRef = useRef<PerformanceCueOverrides | undefined>(undefined);
+  perfCueOverridesRef.current = performanceCueOverrides;
 
   useEffect(() => {
     const client = chunkingClientFactory();
@@ -94,8 +100,8 @@ export function useChunkingAnalysis({
   }, [chunkingClientFactory]);
 
   useEffect(() => {
+    setRawStaticResult(null);
     if (!scoreDoc || !clientRef.current) {
-      setRawStaticResult(null);
       return;
     }
     let cancelled = false;
@@ -171,29 +177,25 @@ export function useChunkingAnalysis({
     setInspectedClusterInstanceId(null);
   }, []);
 
-  const handleSplitChunkAtMeasure = useCallback(
-    (measureIndex: number) => {
-      if (!rawStaticResult) return;
-      const next = splitChunkAtCoord(chunkOverrides, rawStaticResult, {
-        measureIndex,
-        beatNum: 0,
-        beatDen: 1,
-      });
-      setChunkOverrides(next);
-      updateOverridesRef.current({ chunkOverrides: next });
-    },
-    [rawStaticResult, chunkOverrides],
-  );
+  const handleSplitChunkAtMeasure = useCallback((measureIndex: number) => {
+    const currentStatic = rawStaticResultRef.current;
+    if (!currentStatic) return;
+    const next = splitChunkAtCoord(chunkOverridesRef.current, currentStatic, {
+      measureIndex,
+      beatNum: 0,
+      beatDen: 1,
+    });
+    setChunkOverrides(next);
+    updateOverridesRef.current({ chunkOverrides: next });
+  }, []);
 
-  const handleMergeChunkBoundary = useCallback(
-    (boundaryCoord: ScoreCoord) => {
-      if (!rawStaticResult) return;
-      const next = mergeChunksAtBoundary(chunkOverrides, rawStaticResult, boundaryCoord);
-      setChunkOverrides(next);
-      updateOverridesRef.current({ chunkOverrides: next });
-    },
-    [rawStaticResult, chunkOverrides],
-  );
+  const handleMergeChunkBoundary = useCallback((boundaryCoord: ScoreCoord) => {
+    const currentStatic = rawStaticResultRef.current;
+    if (!currentStatic) return;
+    const next = mergeChunksAtBoundary(chunkOverridesRef.current, currentStatic, boundaryCoord);
+    setChunkOverrides(next);
+    updateOverridesRef.current({ chunkOverrides: next });
+  }, []);
 
   const handleResetChunkOverrides = useCallback(() => {
     const next = resetChunkOverrides();
@@ -201,22 +203,19 @@ export function useChunkingAnalysis({
     updateOverridesRef.current({ chunkOverrides: next });
   }, []);
 
-  const handleUpsertCueOverride = useCallback(
-    (entry: PerformanceCueOverrideEntry) => {
-      const next = upsertPerformanceCueOverride(performanceCueOverrides, entry);
-      setPerformanceCueOverrides(next);
-      updateOverridesRef.current({ performanceCueOverrides: next });
-    },
-    [performanceCueOverrides],
-  );
+  const handleUpsertCueOverride = useCallback((entry: PerformanceCueOverrideEntry) => {
+    const next = upsertPerformanceCueOverride(perfCueOverridesRef.current, entry);
+    setPerformanceCueOverrides(next);
+    updateOverridesRef.current({ performanceCueOverrides: next });
+  }, []);
 
   const handleRemoveCueOverride = useCallback(
     (coord: ScoreCoord, kind?: PerformanceCueKind) => {
-      const next = removePerformanceCueOverride(performanceCueOverrides, coord, kind);
+      const next = removePerformanceCueOverride(perfCueOverridesRef.current, coord, kind);
       setPerformanceCueOverrides(next);
       updateOverridesRef.current({ performanceCueOverrides: next });
     },
-    [performanceCueOverrides],
+    [],
   );
 
   const handleResetCueOverrides = useCallback(() => {

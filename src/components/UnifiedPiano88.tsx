@@ -1,7 +1,15 @@
 import { usePianoKeys } from "../hooks/usePianoKeys";
 import type { TypingRange } from "../hooks/useStudioKeyboardShortcuts";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import type { PlaybackFrame } from "../audio/playbackEngine";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
+import type { PlaybackFrame, PlaybackFrameChannel } from "../audio/playbackEngine";
 import {
   DEFAULT_HAND_SPAN_PROFILE,
   type Hand,
@@ -26,6 +34,7 @@ import {
   graceNoteFrame,
   midiToWhiteUnitX,
   type HandPosture,
+  type HandPostureIndex,
 } from "./handPostureModel";
 
 import {
@@ -44,7 +53,7 @@ import {
   isHandStateInvalid,
   type HandSimulationProvider,
 } from "../handSim/provider";
-import { ThreeHandOverlay } from "../handSim/ThreeHandOverlay";
+import { ThreeHandOverlay, type ThreeHandSyncFn } from "../handSim/ThreeHandOverlay";
 import { HandOverlay, FingerLabels, UpcomingMarkers, contactBadges } from "./PianoHands";
 
 export interface PianoCommandBadge {
@@ -59,6 +68,7 @@ export interface UnifiedPiano88Props {
   selectedSliceId: string | null;
   handSpanProfile?: HandSpanProfile;
   playbackFrame?: PlaybackFrame | null;
+  playbackFrameChannel?: PlaybackFrameChannel | null;
   practiceMode?: PracticeMode;
   practiceGuide?: ReactNode;
   practiceStep?: PracticeStep;
@@ -99,6 +109,84 @@ const FALLBOARD_Y = PIANO_KEYS_Y - 4;
 const ZOOM_OVERHEAD_TOP = FALLBOARD_Y - LH_LANE_Y - 21;
 const KEYS_Y = PIANO_KEYS_Y;
 const SVG_BOTTOM_Y = PIANO_KEYBED_BOTTOM_Y + 2;
+
+const MAX_TRANSIENT_SIM_FRAME_DRIFT_SEC = 0.35;
+
+interface SimStatusSummary {
+  invalidHands: Set<Hand>;
+  hiddenHands: Set<Hand>;
+  unorderedHands: Set<Hand>;
+  reasons: Set<string>;
+  maxOverlapMm: number;
+}
+
+function buildSimStatusSummary(simFrame: HandSimFrame | null): SimStatusSummary | null {
+  if (!simFrame) return null;
+  const invalidHands = new Set<Hand>();
+  const hiddenHands = new Set<Hand>();
+  const unorderedHands = new Set<Hand>();
+  const reasons = new Set<string>();
+  let maxOverlapMm = 0;
+  for (const hand of ["LH", "RH"] as const) {
+    const state = simFrame.hands[hand];
+    maxOverlapMm = Math.max(maxOverlapMm, state.maxOverlapMm);
+    if (state.hidden) hiddenHands.add(hand);
+    if (state.unorderedArpeggio) unorderedHands.add(hand);
+    for (const reason of state.reasons) {
+      reasons.add(reason);
+    }
+    if (isHandStateInvalid(state)) invalidHands.add(hand);
+  }
+  return { invalidHands, hiddenHands, unorderedHands, reasons, maxOverlapMm };
+}
+
+function simStatusSignature(summary: SimStatusSummary | null): string {
+  if (!summary || summary.invalidHands.size === 0) return "";
+  const inv = [...summary.invalidHands].sort().join(",");
+  const hid = [...summary.hiddenHands].sort().join(",");
+  const uno = [...summary.unorderedHands].sort().join(",");
+  const rsn = [...summary.reasons].sort().join(",");
+  const ov = summary.maxOverlapMm > HAND_SIM_MAX_OVERLAP_MM ? "1" : "0";
+  return `${inv}|${hid}|${uno}|${rsn}|${ov}`;
+}
+
+function handPostureSignature(p: HandPosture): string {
+  const hp = p.handPosition ? `${p.handPosition.thumbKey}-${p.handPosition.pinkyKey}` : "";
+  const cue = p.transitionCues[0];
+  const cueKey = cue ? `${cue.fromMidi}-${cue.toMidi}:${cue.cue.severity}:${cue.cue.label}` : "";
+  const contactsKey = (p.contacts ?? [])
+    .map((c) => `${c.targetMidi}:${c.finger}:${c.isHeld ? 1 : 0}:${c.isRepairedAnchor ? 1 : 0}`)
+    .join(",");
+  return `${p.isResting ? 1 : 0}|${hp}|${cueKey}|${contactsKey}`;
+}
+
+function computeDiscretePianoSignature(
+  frame: ReturnType<typeof computeDualHandPostureFrameAtTime>,
+  playbackState: string,
+  simSummary: SimStatusSummary | null,
+  hasRenderSimFrame: boolean
+): string {
+  const activeEntries: string[] = [];
+  for (const [midi, info] of frame.activeKeyHighlights) {
+    activeEntries.push(
+      `${midi}:${info.rh ?? ""}:${info.lh ?? ""}:${info.rhPedalSustained ? 1 : 0}:${info.lhPedalSustained ? 1 : 0}:${info.isRepairedAnchor ? 1 : 0}`
+    );
+  }
+  activeEntries.sort();
+  return [
+    playbackState,
+    hasRenderSimFrame ? "1" : "0",
+    simStatusSignature(simSummary),
+    activeEntries.join(";"),
+    handPostureSignature(frame.lh),
+    handPostureSignature(frame.rh),
+  ].join("#");
+}
+
+function quantizeKeyDepthMm(raw: number | undefined): number {
+  if (!raw || raw < 0.25) return 0;
+  return Math.round(raw * 4) / 4;
+}
 
 function cueColors(severity: TransitionCue["severity"]): { stroke: string; bg: string } {
   if (severity === "danger") return { stroke: "#dc2626", bg: "#fee2e2" };
@@ -298,6 +386,7 @@ export function UnifiedPiano88({
   selectedSliceId,
   handSpanProfile = DEFAULT_HAND_SPAN_PROFILE,
   playbackFrame = null,
+  playbackFrameChannel = null,
   practiceMode = "both",
   practiceGuide,
   practiceStep,
@@ -355,15 +444,289 @@ export function UnifiedPiano88({
   };
   const enlarged = zoom && scoreDoc !== null && !scaffoldingHideTargets;
   const scroll = useRef<HTMLDivElement>(null);
+  const pianoSvgRef = useRef<SVGSVGElement>(null);
+  const threeSyncRef = useRef<ThreeHandSyncFn | null>(null);
+  const keyRectIndexRef = useRef<
+    Map<number, { rect: SVGRectElement; baseH: number; scale: number; lastH: number }>
+  >(new Map());
+  const lastDepressedMidisRef = useRef<Set<number>>(new Set());
   const activeProvider: HandSimulationProvider =
     simulationProvider ?? NULL_HAND_SIMULATION_PROVIDER;
 
+  const [channelPlaybackFrame, setChannelPlaybackFrame] = useState<PlaybackFrame | null>(() =>
+    playbackFrameChannel ? playbackFrameChannel.getSnapshot() : null
+  );
+  const activePlaybackFrame = playbackFrameChannel ? channelPlaybackFrame : playbackFrame;
+
   const [providerTick, setProviderTick] = useState(0);
+  const lastDiscreteSigRef = useRef<string>("");
+  const lastSimFrameRef = useRef<{
+    postureIndex: HandPostureIndex | null;
+    frame: HandSimFrame | null;
+  }>({
+    postureIndex: null,
+    frame: null,
+  });
+
+  const liveContextRef = useRef({
+    postureIndex,
+    handSpanPreset: handSpanProfile.preset,
+    scaffoldingHideTargets,
+    practiceStep,
+    activeProvider,
+    pressedMidis,
+    wrongMidis,
+    hitMidis,
+  });
+  liveContextRef.current = {
+    postureIndex,
+    handSpanPreset: handSpanProfile.preset,
+    scaffoldingHideTargets,
+    practiceStep,
+    activeProvider,
+    pressedMidis,
+    wrongMidis,
+    hitMidis,
+  };
+
+  useLayoutEffect(() => {
+    const svg = pianoSvgRef.current;
+    const nextMap = new Map<
+      number,
+      { rect: SVGRectElement; baseH: number; scale: number; lastH: number }
+    >();
+    if (svg) {
+      const groups = svg.querySelectorAll<SVGGElement>("g[data-midi]");
+      groups.forEach((g) => {
+        const midi = Number(g.getAttribute("data-midi"));
+        const rect = g.firstElementChild;
+        if (Number.isFinite(midi) && rect && rect.tagName.toLowerCase() === "rect") {
+          const black = isBlackKey(midi);
+          const baseH = black ? BLACK_KEY_H : WHITE_KEY_H;
+          nextMap.set(midi, {
+            rect: rect as SVGRectElement,
+            baseH,
+            scale: black ? 0.25 : 0.2,
+            lastH: Number(rect.getAttribute("height")) || baseH,
+          });
+        }
+      });
+    }
+    keyRectIndexRef.current = nextMap;
+    lastDepressedMidisRef.current.clear();
+  }, [Boolean(scoreDoc)]);
+
+  const syncKeyDepthDom = (liveSimFrame: HandSimFrame | null) => {
+    const map = keyRectIndexRef.current;
+    if (map.size === 0) return;
+    const { pressedMidis: pMidis, wrongMidis: wMidis, hitMidis: hMidis } = liveContextRef.current;
+    const nextDepressed = new Set<number>();
+
+    if (liveSimFrame) {
+      const extra = liveSimFrame.extraMidis;
+      const depths = liveSimFrame.keyDepthsMm;
+      for (let i = 0; i < depths.length; i++) {
+        const d = quantizeKeyDepthMm(depths[i]);
+        if (d <= 0) continue;
+        const midi = PIANO_MIN_MIDI + i;
+        if (extra && extra.includes(midi)) continue;
+        if (pMidis?.has(midi) || wMidis?.has(midi) || hMidis?.has(midi)) continue;
+        const entry = map.get(midi);
+        if (!entry) continue;
+        const nextH = entry.baseH + d * entry.scale;
+        if (entry.lastH !== nextH) {
+          entry.lastH = nextH;
+          entry.rect.setAttribute("height", String(nextH));
+        }
+        nextDepressed.add(midi);
+      }
+    }
+
+    for (const prevMidi of lastDepressedMidisRef.current) {
+      if (nextDepressed.has(prevMidi)) continue;
+      if (pMidis?.has(prevMidi) || wMidis?.has(prevMidi) || hMidis?.has(prevMidi)) continue;
+      const entry = map.get(prevMidi);
+      if (entry && entry.lastH !== entry.baseH) {
+        entry.lastH = entry.baseH;
+        entry.rect.setAttribute("height", String(entry.baseH));
+      }
+    }
+    lastDepressedMidisRef.current = nextDepressed;
+  };
+
+  const resolveRenderSimFrameForTime = (
+    liveSimFrame: HandSimFrame | null,
+    timeSec: number,
+    idx: HandPostureIndex | null,
+    hideTargets: boolean,
+    providerStatus: string
+  ): HandSimFrame | null => {
+    if (
+      lastSimFrameRef.current.postureIndex !== idx ||
+      hideTargets ||
+      providerStatus === "unavailable"
+    ) {
+      lastSimFrameRef.current = { postureIndex: idx, frame: null };
+    }
+    if (liveSimFrame) {
+      lastSimFrameRef.current = { postureIndex: idx, frame: liveSimFrame };
+    }
+    const cached = lastSimFrameRef.current.frame;
+    const canReuse =
+      cached !== null && Math.abs(cached.timeSec - timeSec) <= MAX_TRANSIENT_SIM_FRAME_DRIFT_SEC;
+    return !hideTargets && providerStatus !== "unavailable"
+      ? (liveSimFrame ?? (canReuse ? cached : null))
+      : null;
+  };
+
+  useEffect(() => {
+    if (!playbackFrameChannel) {
+      setChannelPlaybackFrame(null);
+      return;
+    }
+    setChannelPlaybackFrame(playbackFrameChannel.getSnapshot());
+    return playbackFrameChannel.subscribe(() => {
+      const nextFrame = playbackFrameChannel.getSnapshot();
+      const ctx = liveContextRef.current;
+
+      if (
+        nextFrame &&
+        nextFrame.state === "playing" &&
+        !ctx.scaffoldingHideTargets &&
+        ctx.postureIndex &&
+        !ctx.practiceStep
+      ) {
+        const nextDisplayFrame = computeDualHandPostureFrameAtTime(
+          ctx.postureIndex,
+          nextFrame.scoreSec,
+          ctx.handSpanPreset
+        );
+        const nextSimFrame =
+          ctx.activeProvider.status === "ready"
+            ? ctx.activeProvider.getFrameAt(nextFrame.scoreSec)
+            : null;
+        const nextRenderSimFrame = resolveRenderSimFrameForTime(
+          nextSimFrame,
+          nextFrame.scoreSec,
+          ctx.postureIndex,
+          ctx.scaffoldingHideTargets,
+          ctx.activeProvider.status
+        );
+
+        if (nextRenderSimFrame) {
+          threeSyncRef.current?.(
+            nextRenderSimFrame.hands.LH,
+            nextRenderSimFrame.hands.RH,
+            nextDisplayFrame.lh.isResting,
+            nextDisplayFrame.rh.isResting
+          );
+        }
+        syncKeyDepthDom(nextSimFrame);
+
+        const nextSig = computeDiscretePianoSignature(
+          nextDisplayFrame,
+          nextFrame.state,
+          buildSimStatusSummary(nextSimFrame),
+          Boolean(nextRenderSimFrame)
+        );
+        if (nextSig !== lastDiscreteSigRef.current) {
+          lastDiscreteSigRef.current = nextSig;
+          setChannelPlaybackFrame(nextFrame);
+        }
+        return;
+      }
+
+      lastDiscreteSigRef.current = "";
+      setChannelPlaybackFrame(nextFrame);
+    });
+  }, [playbackFrameChannel]);
+
+  const providerRenderStateRef = useRef<{
+    status: string;
+    simFrame: HandSimFrame | null;
+    hasRenderSimFrame: boolean;
+    simStatusSig: string;
+    focusTimeSec: number;
+    hasPracticeStep: boolean;
+  }>({
+    status: activeProvider.status,
+    simFrame: null,
+    hasRenderSimFrame: false,
+    simStatusSig: "",
+    focusTimeSec: 0,
+    hasPracticeStep: false,
+  });
   useEffect(() => {
     const sub = (activeProvider as { subscribe?: (cb: () => void) => () => void }).subscribe;
     if (typeof sub !== "function") return;
-    return sub.call(activeProvider, () => setProviderTick((t) => t + 1));
-  }, [activeProvider]);
+    return sub.call(activeProvider, () => {
+      const prev = providerRenderStateRef.current;
+      const livePlayFrame = playbackFrameChannel?.getSnapshot();
+      const ctx = liveContextRef.current;
+
+      if (
+        livePlayFrame &&
+        livePlayFrame.state === "playing" &&
+        !ctx.scaffoldingHideTargets &&
+        ctx.postureIndex &&
+        !ctx.practiceStep
+      ) {
+        const liveSim =
+          activeProvider.status === "ready"
+            ? activeProvider.getFrameAt(livePlayFrame.scoreSec)
+            : null;
+        const liveRenderSim = resolveRenderSimFrameForTime(
+          liveSim,
+          livePlayFrame.scoreSec,
+          ctx.postureIndex,
+          ctx.scaffoldingHideTargets,
+          activeProvider.status
+        );
+        if (liveRenderSim) {
+          const liveDisplay = computeDualHandPostureFrameAtTime(
+            ctx.postureIndex,
+            livePlayFrame.scoreSec,
+            ctx.handSpanPreset
+          );
+          threeSyncRef.current?.(
+            liveRenderSim.hands.LH,
+            liveRenderSim.hands.RH,
+            liveDisplay.lh.isResting,
+            liveDisplay.rh.isResting
+          );
+        }
+        syncKeyDepthDom(liveSim);
+
+        const nextStatusSig = simStatusSignature(buildSimStatusSummary(liveSim));
+        if (
+          activeProvider.status !== prev.status ||
+          Boolean(liveRenderSim) !== prev.hasRenderSimFrame ||
+          nextStatusSig !== prev.simStatusSig
+        ) {
+          setProviderTick((t) => t + 1);
+        }
+        return;
+      }
+
+      if (activeProvider.status !== prev.status || !prev.simFrame || prev.hasPracticeStep) {
+        setProviderTick((t) => t + 1);
+        return;
+      }
+      const next = activeProvider.status === "ready" ? activeProvider.getFrameAt(prev.focusTimeSec) : null;
+      const same =
+        next !== null &&
+        Math.abs(next.timeSec - prev.simFrame.timeSec) <= 1e-6 &&
+        next.hands.LH.hidden === prev.simFrame.hands.LH.hidden &&
+        next.hands.RH.hidden === prev.simFrame.hands.RH.hidden &&
+        next.hands.LH.reasons.length === prev.simFrame.hands.LH.reasons.length &&
+        next.hands.RH.reasons.length === prev.simFrame.hands.RH.reasons.length &&
+        next.hands.LH.wristMm[0] === prev.simFrame.hands.LH.wristMm[0] &&
+        next.hands.RH.wristMm[0] === prev.simFrame.hands.RH.wristMm[0];
+      if (!same) {
+        setProviderTick((t) => t + 1);
+      }
+    });
+  }, [activeProvider, playbackFrameChannel]);
 
   const { displayFrame, simFrame, focusTimeSec } = useMemo(() => {
     const canSample = !scaffoldingHideTargets && activeProvider.status === "ready";
@@ -400,7 +763,7 @@ export function UnifiedPiano88({
     const slice =
       postureIndex?.scoreDoc.onsetSlices[postureIndex.sliceIndexById.get(selectedSliceId ?? "") ?? 0];
     const time =
-      playbackFrame?.scoreSec ??
+      activePlaybackFrame?.scoreSec ??
       (slice
         ? slice.onsetSec + Math.min(0.04, ...slice.notes.map((n) => n.durationSec / 2))
         : 0);
@@ -417,7 +780,7 @@ export function UnifiedPiano88({
     };
   }, [
     practiceStep,
-    playbackFrame?.scoreSec,
+    activePlaybackFrame?.scoreSec,
     postureIndex,
     selectedSliceId,
     handSpanProfile.preset,
@@ -426,50 +789,45 @@ export function UnifiedPiano88({
     activeProvider.status,
     providerTick,
   ]);
+  const renderSimFrame = resolveRenderSimFrameForTime(
+    simFrame,
+    focusTimeSec,
+    postureIndex,
+    scaffoldingHideTargets,
+    activeProvider.status
+  );
+
+  const simStatusSummary = useMemo(() => buildSimStatusSummary(simFrame), [simFrame]);
+
+  providerRenderStateRef.current = {
+    status: activeProvider.status,
+    simFrame,
+    hasRenderSimFrame: Boolean(renderSimFrame),
+    simStatusSig: simStatusSignature(simStatusSummary),
+    focusTimeSec,
+    hasPracticeStep: Boolean(practiceStep),
+  };
+  if (activePlaybackFrame?.state === "playing" && !scaffoldingHideTargets && !practiceStep) {
+    lastDiscreteSigRef.current = computeDiscretePianoSignature(
+      displayFrame,
+      activePlaybackFrame.state,
+      simStatusSummary,
+      Boolean(renderSimFrame)
+    );
+  }
 
   useEffect(() => {
     if (scaffoldingHideTargets || !postureIndex) return;
+    if (playbackFrameChannel && activePlaybackFrame?.state === "playing") return;
     activeProvider.setFocusSec?.(focusTimeSec);
-  }, [activeProvider, focusTimeSec, postureIndex, scaffoldingHideTargets]);
-
-  const lastSimFrameRef = useRef<{ scoreDoc: ScoreDocument | null; frame: HandSimFrame | null }>({
-    scoreDoc: null,
-    frame: null,
-  });
-  if (
-    lastSimFrameRef.current.scoreDoc !== scoreDoc ||
-    scaffoldingHideTargets ||
-    activeProvider.status === "unavailable"
-  ) {
-    lastSimFrameRef.current = { scoreDoc, frame: null };
-  }
-  if (simFrame) {
-    lastSimFrameRef.current = { scoreDoc, frame: simFrame };
-  }
-  const renderSimFrame =
-    !scaffoldingHideTargets && activeProvider.status !== "unavailable"
-      ? (simFrame ?? lastSimFrameRef.current.frame)
-      : null;
-
-  const simStatusSummary = useMemo(() => {
-    if (!simFrame) return null;
-    const invalidHands = new Set<Hand>();
-    const hiddenHands = new Set<Hand>();
-    const unorderedHands = new Set<Hand>();
-    const reasons = new Set<string>();
-    let maxOverlapMm = 0;
-    for (const hand of ["LH", "RH"] as const) {
-      const state = simFrame.hands[hand];
-      maxOverlapMm = Math.max(maxOverlapMm, state.maxOverlapMm);
-      if (state.hidden) hiddenHands.add(hand);
-      if (state.unorderedArpeggio) unorderedHands.add(hand);
-      for (const reason of state.reasons) {
-        reasons.add(reason);
-      }
-      if (isHandStateInvalid(state)) invalidHands.add(hand);
-    }
-    return { invalidHands, hiddenHands, unorderedHands, reasons, maxOverlapMm };
-  }, [simFrame]);
+  }, [
+    activeProvider,
+    focusTimeSec,
+    postureIndex,
+    scaffoldingHideTargets,
+    playbackFrameChannel,
+    activePlaybackFrame?.state,
+  ]);
 
   const badges = contactBadges(
     displayFrame,
@@ -479,7 +837,7 @@ export function UnifiedPiano88({
   const dim = { LH: dimLh, RH: dimRh };
   const keyDepth = (midi: number) => {
     if (!simFrame || simFrame.extraMidis?.includes(midi)) return 0;
-    return simFrame.keyDepthsMm[midi - PIANO_MIN_MIDI] ?? 0;
+    return quantizeKeyDepthMm(simFrame.keyDepthsMm[midi - PIANO_MIN_MIDI]);
   };
   // Recenter on zoom or resize, then follow only when an expected key leaves view.
   const targetXs = (practiceStep?.expectedMidis ?? Array.from(displayFrame.activeKeyHighlights.keys()))
@@ -541,7 +899,7 @@ export function UnifiedPiano88({
   const viewBoxTop = !scoreDoc || scaffoldingHideTargets ? FALLBOARD_Y : showOverhead ? overheadTop : enlarged ? FALLBOARD_Y : -16;
   const viewBoxBottom = scoreDoc && showFullPalm && !scaffoldingHideTargets ? PIANO_SVG_H : SVG_BOTTOM_Y;
   const viewBoxHeight = viewBoxBottom - viewBoxTop;
-  const showUpcomingPreview = !playbackFrame && !scaffoldingHideTargets;
+  const showUpcomingPreview = !activePlaybackFrame && !scaffoldingHideTargets;
 
   const overlayLabels = (
     <>
@@ -922,6 +1280,7 @@ export function UnifiedPiano88({
             }
           >
             <svg
+              ref={pianoSvgRef}
               width={SVG_W}
               height={viewBoxHeight}
               viewBox={`0 ${viewBoxTop} ${SVG_W} ${viewBoxHeight}`}
@@ -1266,6 +1625,7 @@ export function UnifiedPiano88({
                 viewBoxTop={viewBoxTop}
                 viewBoxHeight={viewBoxHeight}
                 simulationStatus={activeProvider.status}
+                syncPoseRef={threeSyncRef}
               />
             )}
 
@@ -1282,26 +1642,6 @@ export function UnifiedPiano88({
           </div>
         </div>
         {practiceGuide}
-        {!practiceGuide && !scaffoldingHideTargets && badges.length > 0 && (
-          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5 py-0.5 text-[11px] text-slate-600">
-            {(["LH", "RH"] as const).map((hand) => {
-              const entries = badges.filter((b) => b.hand === hand);
-              if (!entries.length) return null;
-              return (
-                <span key={hand} className={hand === "LH" ? "text-indigo-700" : "text-teal-800"}>
-                  {hand === "LH" ? "左手" : "右手"}{entries[0].targetOnly ? "目标" : ""}{"　"}
-                  {entries
-                    .map((b) => `${midiToPitchLabel(b.midi)} · ${b.finger} 指${b.held ? "保持" : ""}`)
-                    .join("　")}
-                </span>
-              );
-            })}
-            <span className="text-slate-500">
-              实心新按　双圈保持{showUpcomingPreview ? "　上沿预告下一步" : ""}
-              {badges.some((b) => b.targetOnly) && <span className="text-amber-800">　虚线为谱面目标</span>}
-            </span>
-          </div>
-        )}
       </div>
     </section>
   );

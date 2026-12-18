@@ -6,6 +6,7 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { scoreLibraryPlugin } from "./server/scoreLibrary.ts";
 import { physicsProxyPlugin } from "./server/physicsProxy.ts";
+import { fingeringInferencePlugin } from "./server/fingeringProxy.ts";
 
 function ensureHttpsCert() {
   const certDir = path.resolve(import.meta.dirname, ".certs");
@@ -61,29 +62,36 @@ function publicAssetsWithoutModels(): Plugin {
 export default defineConfig(({ mode }) => {
   const flag = loadEnv(mode, process.cwd(), "VITE_BUNDLE_PRIOR").VITE_BUNDLE_PRIOR;
   const includeModels = flag !== "0" && flag !== "false";
-  const fingeringApiTarget =
-    process.env.FINGERING_API_TARGET ||
-    process.env.FINGERING_SERVICE_URL ||
-    "http://127.0.0.1:8765";
-  const apiProxy = {
-    "/api/fingering": {
-      target: fingeringApiTarget,
-      changeOrigin: true,
-      rewrite: (p: string) => p.replace(/^\/api\/fingering/, ""),
-    },
-  };
   return {
     plugins: [
       react(),
       tailwindcss(),
       scoreLibraryPlugin(),
+      fingeringInferencePlugin(),
       physicsProxyPlugin(),
       !includeModels && publicAssetsWithoutModels(),
     ],
     build: { copyPublicDir: includeModels },
     // host: true => listen on 0.0.0.0 so other LAN devices can open the page
-    server: { host: true, port: 5173, https: httpsConfig, proxy: apiProxy },
-    preview: { host: true, port: 4173, https: httpsConfig, proxy: apiProxy },
+    server: {
+      host: true,
+      port: 5173,
+      https: httpsConfig,
+      watch: {
+        ignored: [
+          "**/.venv-physics/**",
+          "**/models/**",
+          "**/python/**",
+          "**/services/**",
+          "**/test-corpus/**",
+          "**/uploaded-scores/**",
+          "**/coverage/**",
+          "**/dist/**",
+          "**/.scratch/**",
+        ],
+      },
+    },
+    preview: { host: true, port: 4173, https: httpsConfig },
     worker: { format: "es" },
   };
 });

@@ -581,7 +581,8 @@ export default function App({
     scoreDoc,
     solveResult,
     handSpanProfile,
-    activeSimulationFocusSec
+    activeSimulationFocusSec,
+    playback.playbackFrameChannel
   );
 
   const practiceGuide = showStepGuide && solveResult && (
@@ -942,6 +943,7 @@ export default function App({
             practiceHits={waiting.waitingModeEnabled ? waiting.waitingState.hitMidis : undefined}
             cursorTarget={playback.cursorTarget}
             playbackFrame={playback.playbackFrame}
+            playbackFrameChannel={playback.playbackFrameChannel}
             layoutMode={layoutMode}
             readingMode={readingOnly ? reading : "normal"}
             onReadingModeChange={guided.studioMode === "free" ? mode => {
@@ -1071,6 +1073,7 @@ export default function App({
             selectedSliceId={selectedSliceId}
             handSpanProfile={handSpanProfile}
             playbackFrame={playback.playbackFrame}
+            playbackFrameChannel={playback.playbackFrameChannel}
             practiceMode={waiting.effectivePracticeMode}
             practiceGuide={practiceGuide}
             practiceStep={activePracticeStep}

@@ -1,8 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { PlaybackFrameChannel } from "../audio/playbackEngine";
 import { buildHandPostureIndex } from "../components/handPostureModel";
 import type { HandSpanProfile, ScoreDocument, SolveResult } from "../domain/types";
 import { BackendHandSimulationProvider } from "./backendProvider";
-import { NULL_HAND_SIMULATION_PROVIDER, type HandSimulationProvider } from "./provider";
+import {
+  NULL_HAND_SIMULATION_PROVIDER,
+  type HandSimulationProvider,
+  type HandSimulationStatus,
+} from "./provider";
 
 /**
  * Selects and manages the active `HandSimulationProvider` for `App`:
@@ -15,7 +20,8 @@ export function useHandSimulationProvider(
   scoreDoc: ScoreDocument | null,
   solveResult: SolveResult | null,
   handSpanProfile: HandSpanProfile,
-  focusSec?: number
+  focusSec?: number,
+  playbackFrameChannel?: PlaybackFrameChannel | null
 ): HandSimulationProvider {
   const isTestMode =
     typeof import.meta !== "undefined" &&
@@ -27,12 +33,19 @@ export function useHandSimulationProvider(
     backendRef.current = new BackendHandSimulationProvider({ streaming: true });
   }
 
-  const [, setRevision] = useState(0);
+  const [, setStatus] = useState<HandSimulationStatus>(
+    () => backendRef.current?.status ?? "unavailable"
+  );
   useEffect(() => {
     const provider = backendRef.current;
     if (!provider || !shouldUseBackend) return;
+    let lastStatus = provider.status;
+    // Only re-render App when provider status actually changes; UnifiedPiano88 subscribes directly.
     const unsubscribe = provider.subscribe(() => {
-      setRevision((v) => v + 1);
+      if (provider.status !== lastStatus) {
+        lastStatus = provider.status;
+        setStatus(lastStatus);
+      }
     });
     return () => {
       unsubscribe();
@@ -67,6 +80,24 @@ export function useHandSimulationProvider(
     if (!shouldUseBackend || !provider || focusSec === undefined) return;
     provider.setFocusSec(focusSec);
   }, [shouldUseBackend, focusSec]);
+
+  useEffect(() => {
+    const provider = backendRef.current;
+    if (!shouldUseBackend || !provider || !playbackFrameChannel) return;
+    let lastBucket = Number.NaN;
+    return playbackFrameChannel.subscribe(() => {
+      const frame = playbackFrameChannel.getSnapshot();
+      if (!frame || frame.state !== "playing") {
+        lastBucket = Number.NaN;
+        return;
+      }
+      const bucket = Math.floor(frame.scoreSec * 2);
+      if (bucket !== lastBucket) {
+        lastBucket = bucket;
+        provider.setFocusSec(frame.scoreSec);
+      }
+    });
+  }, [shouldUseBackend, playbackFrameChannel]);
 
   if (overrideProvider !== undefined) {
     return overrideProvider ?? NULL_HAND_SIMULATION_PROVIDER;

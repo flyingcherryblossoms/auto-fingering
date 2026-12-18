@@ -1036,7 +1036,7 @@ export function PracticeSettingsModal({
                     >
                       <p className="text-xs text-slate-600">
                         {priorMode === "local-service"
-                          ? "连接本机高精度集成指法服务（/api/fingering），结合多架构神经网络与和弦/手型人体工学联合求解。"
+                          ? "按需调用本机高精度集成指法模型（/api/fingering，单次推理完立即退出并持久化缓存），结合多架构神经网络与和弦/手型人体工学联合求解。"
                           : priorMode === "sequence"
                           ? "根据前后音符和已有指法安排换指。用「局部重算」锁定一个音后，模型会重新评估附近的指法。"
                           : priorMode === "temporal"

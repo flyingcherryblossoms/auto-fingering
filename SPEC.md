@@ -389,10 +389,10 @@ export interface ScoreTimelineMetadata {
 5. **`A-B Loop` 门禁**：验证整小节 `[A..B]` 区间（含 `B < A` 自动规范）、直接跳回 A 小节与开启 `gapMeasure` 时插入 1 小节空拍再循环的行为，以及与 `Waiting Mode` 组合循环的连续性。
 
 ### 7.4 本地神经网络与约束检查（`src/prior/`）
-1. 默认 `sequence` 使用双向 LSTM 和线性链 CRF，强度 `λ = 10`。音高、起音和时值未变时，复用同一只手的转移分数，依据当前指号重新计算边缘概率。`temporal` 使用时序卷积，`λ = 1.25`。`model-assist` 使用 Lumikey，`λ = 0.85`。`classic` 不请求权重。加载、校验或预测失败时提示并降级。
+1. 默认 `local-service` 使用本机高精度集成服务，强度 `λ = 1.0`。`sequence` 使用双向 LSTM 和线性链 CRF，强度 `λ = 10`。音高、起音和时值未变时，复用同一只手的转移分数，依据当前指号重新计算边缘概率。`temporal` 使用时序卷积，`λ = 1.25`。`model-assist` 使用 Lumikey，`λ = 0.85`。`classic` 不请求权重。加载、校验、服务连接或预测失败时提示并降级。
 2. **本地推理**。所有模式均可用纯 TypeScript 运行。乐句模型可选用 WebAssembly SIMD 加速矩阵乘法，浏览器不支持或禁止编译时仍使用同一份权重，概率输出需与 TypeScript 一致。`src/prior/lumikeyTransformer.ts` 对左右手权重在 26×5 特征下的 logits 与 ONNX 参考图最大误差 `< 1e-3`。`tests/temporalPrior.test.ts` 用 PyTorch 输出核对两种本地网络，覆盖左右手、边界、和弦以及添加和移除锁指，保留四位小数精度。
 3. **物理约束与锚点**。模型只为候选增加有界代价，不参与 `generateSliceCandidates` 过滤。乐句模型按 `λ × Σ (1 − P)` 计分，在重复位置平均模型与共享路径的错指代价。其他模型按 `λ × Σ min(6, −log P)` 计分。可行的 `Finger Anchor` 必须保留，同手同时触键和保持音遵守 `S/M/L` 最大跨度及重指约束。回归用例检查模型不得新增 `unreachable-span` 或 `anchor-conflict` 警告。对相继单音还要单独记录移腕带来的跨度风险，实测边界见[整谱评测](docs/practice-and-fingering.md#整谱评测)。
-4. `VITE_BUNDLE_PRIOR=0 npm run build` 排除 `dist/models` 并默认选择经典算法。自定义权重地址仅用于 Lumikey。见 [NOTICE](NOTICE)。
+4. `VITE_BUNDLE_PRIOR=0 npm run build` 排除 `dist/models`，界面仅保留高精度服务与 Lumikey 选项。自定义权重地址仅用于 Lumikey。见 [NOTICE](NOTICE)。
 
 ### 7.5 双手骨骼与琴键物理模拟验收
 

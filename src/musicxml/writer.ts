@@ -1,5 +1,9 @@
-import type { Finger, ScoreDocument } from "../domain/types";
-import type { XmlDomDeps } from "./parser";
+import type { Finger, NoteEvent, ScoreDocument } from "../domain/types";
+import {
+  hasMaterializedXmlDom,
+  parseMusicXmlDomIndex,
+  type XmlDomDeps,
+} from "./parser";
 import { createNsElement, findDirectChild } from "./xmlHelpers";
 
 const POST_NOTATIONS_TAGS = new Set(["lyric", "play", "listen"]);
@@ -50,18 +54,16 @@ export interface WriteFingeringsOptions {
   forceWriteNoteUids?: Set<string>;
 }
 
-/**
- * Losslessly write deduced fingerings back into the ScoreDocument DOM tree
- * following MusicXML 4.0 XSD child ordering and namespace rules.
- */
-export function writeFingeringsToScore(
-  scoreDoc: ScoreDocument,
+function applyFingeringsToDom(
+  xmlDoc: Document,
+  noteElementsByUid: Map<string, Element>,
+  originalFingeringByUid: Map<string, Element> | undefined,
+  noteEvents: NoteEvent[],
   fingerByNoteUid: Record<string, Finger>,
   options?: WriteFingeringsOptions
 ): void {
   const ignoreExisting = Boolean(options?.ignoreExistingFingerings);
   const forceWriteNoteUids = options?.forceWriteNoteUids;
-  const { xmlDoc, noteElementsByUid, noteEvents } = scoreDoc;
 
   for (const event of noteEvents) {
     if (event.isTieStop) {
@@ -78,7 +80,7 @@ export function writeFingeringsToScore(
 
     const isForced = forceWriteNoteUids?.has(event.noteUid) ?? false;
     if (!ignoreExisting && event.anchorRawPreserved && !isForced) {
-      const originalClone = scoreDoc.originalFingeringByUid?.get(event.noteUid);
+      const originalClone = originalFingeringByUid?.get(event.noteUid);
       const notationsCheck = findDirectChild(noteEl, "notations");
       const technicalCheck = notationsCheck ? findDirectChild(notationsCheck, "technical") : null;
       const existingFingering = technicalCheck ? findPrimaryFingering(technicalCheck) : null;
@@ -133,6 +135,38 @@ export function writeFingeringsToScore(
   }
 }
 
+function serializeXmlDom(xmlDoc: Document, xmlDeclaration: string, deps?: XmlDomDeps): string {
+  const SerializerCtor = deps?.XMLSerializer ?? globalThis.XMLSerializer;
+  if (!SerializerCtor) {
+    throw new Error("XMLSerializer is not available in this environment.");
+  }
+
+  const serializer = new SerializerCtor();
+  let serialized = serializer.serializeToString(xmlDoc);
+  serialized = serialized.replace(/^<\?xml\s[^?]*\?>\s*/i, "");
+
+  return `${xmlDeclaration}\n${serialized}`;
+}
+
+/**
+ * Losslessly write deduced fingerings back into the ScoreDocument DOM tree
+ * following MusicXML 4.0 XSD child ordering and namespace rules.
+ */
+export function writeFingeringsToScore(
+  scoreDoc: ScoreDocument,
+  fingerByNoteUid: Record<string, Finger>,
+  options?: WriteFingeringsOptions
+): void {
+  applyFingeringsToDom(
+    scoreDoc.xmlDoc,
+    scoreDoc.noteElementsByUid,
+    scoreDoc.originalFingeringByUid,
+    scoreDoc.noteEvents,
+    fingerByNoteUid,
+    options
+  );
+}
+
 /**
  * Serialize a ScoreDocument back to a MusicXML string, preserving the original
  * <?xml ...?> declaration and <!DOCTYPE ...> declaration.
@@ -141,14 +175,36 @@ export function serializeScoreDocument(
   scoreDoc: ScoreDocument,
   deps?: XmlDomDeps
 ): string {
-  const SerializerCtor = deps?.XMLSerializer ?? globalThis.XMLSerializer;
-  if (!SerializerCtor) {
-    throw new Error("XMLSerializer is not available in this environment.");
+  return serializeXmlDom(scoreDoc.xmlDoc, scoreDoc.xmlDeclaration, deps);
+}
+
+/**
+ * Losslessly writes fingerings and serializes to MusicXML without retaining a persistent
+ * XML DOM on `scoreDoc`. When `scoreDoc` already has a materialized DOM (e.g. caller edited
+ * `scoreDoc.xmlDoc` directly), writes into that DOM to preserve caller mutations.
+ */
+export function writeFingeringsToXml(
+  scoreDoc: ScoreDocument,
+  fingerByNoteUid: Record<string, Finger>,
+  options?: WriteFingeringsOptions,
+  deps?: XmlDomDeps
+): string {
+  if (scoreDoc.rawXmlText && !hasMaterializedXmlDom(scoreDoc)) {
+    const { xmlDoc, noteElementsByUid, originalFingeringByUid } = parseMusicXmlDomIndex(
+      scoreDoc.rawXmlText,
+      deps
+    );
+    applyFingeringsToDom(
+      xmlDoc,
+      noteElementsByUid,
+      originalFingeringByUid,
+      scoreDoc.noteEvents,
+      fingerByNoteUid,
+      options
+    );
+    return serializeXmlDom(xmlDoc, scoreDoc.xmlDeclaration, deps);
   }
 
-  const serializer = new SerializerCtor();
-  let serialized = serializer.serializeToString(scoreDoc.xmlDoc);
-  serialized = serialized.replace(/^<\?xml\s[^?]*\?>\s*/i, "");
-
-  return `${scoreDoc.xmlDeclaration}\n${serialized}`;
+  writeFingeringsToScore(scoreDoc, fingerByNoteUid, options);
+  return serializeScoreDocument(scoreDoc, deps);
 }

@@ -35,6 +35,7 @@ import {
   computeCandidatePriorCost,
   DEFAULT_PRIOR_LAMBDA,
   DEFAULT_PRIOR_PER_NOTE_CAP,
+  LOCAL_SERVICE_LAMBDA,
   SEQUENCE_LAMBDA,
 } from "../src/prior/types";
 import { generateSliceCandidates } from "../src/solver/costModel";
@@ -715,7 +716,7 @@ describe("Phase 4: Lazy Loader & Worker Protocol Integration", () => {
     client.dispose();
   });
 
-  it("defaults to the sequence model and resets strength when switching models", async () => {
+  it("defaults to the local high-accuracy service and resets strength when switching models", async () => {
     const { prior } = loadBundledModels();
     const capturedRequests: WorkerRequest[] = [];
 
@@ -801,16 +802,16 @@ describe("Phase 4: Lazy Loader & Worker Protocol Integration", () => {
     expect(assistBtn).not.toBeNull();
     const quickBtn = container.querySelector('[data-testid="prior-mode-temporal-btn"]') as HTMLButtonElement;
     const sequenceBtn = container.querySelector('[data-testid="prior-mode-sequence-btn"]') as HTMLButtonElement;
-    expect(sequenceBtn?.getAttribute("aria-pressed")).toBe("true");
+    expect(sequenceBtn?.getAttribute("aria-pressed")).toBe("false");
     expect(quickBtn?.getAttribute("aria-pressed")).toBe("false");
-    expect(localServiceBtn.getAttribute("aria-pressed")).toBe("false");
+    expect(localServiceBtn.getAttribute("aria-pressed")).toBe("true");
     expect(assistBtn.getAttribute("aria-pressed")).toBe("false");
     expect(
       container.querySelector('[data-testid="prior-lambda-slider"]')
     ).not.toBeNull();
 
     const strength = () => (container.querySelector('[data-testid="prior-lambda-slider"]') as HTMLInputElement).valueAsNumber;
-    expect(strength()).toBe(SEQUENCE_LAMBDA);
+    expect(strength()).toBe(LOCAL_SERVICE_LAMBDA);
     const range = container.querySelector<HTMLInputElement>('[data-testid="prior-lambda-slider"]')!;
     const adjust = (value: number) => act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(range, String(value));
@@ -821,22 +822,25 @@ describe("Phase 4: Lazy Loader & Worker Protocol Integration", () => {
     });
     // Preview intermediate positions without triggering a solve for each pixel.
     await pointer("pointerdown");
-    await adjust(3);
-    await adjust(4);
-    expect(strength()).toBe(4);
-    expect(useStudioStore.getState().priorLambda).toBe(SEQUENCE_LAMBDA);
+    await adjust(1.2);
+    await adjust(1.4);
+    expect(strength()).toBe(1.4);
+    expect(useStudioStore.getState().priorLambda).toBe(LOCAL_SERVICE_LAMBDA);
     await pointer("pointerup");
-    expect(useStudioStore.getState().priorLambda).toBe(4);
+    expect(useStudioStore.getState().priorLambda).toBe(1.4);
     await pointer("pointerdown");
-    await adjust(5);
+    await adjust(1.8);
     await pointer("pointercancel");
-    expect(strength()).toBe(4);
-    await adjust(3.5); // keyboard input
-    expect(useStudioStore.getState().priorLambda).toBe(3.5);
+    expect(strength()).toBe(1.4);
+    await adjust(1.3); // keyboard input
+    expect(useStudioStore.getState().priorLambda).toBe(1.3);
     const reset = container.querySelector<HTMLButtonElement>('[data-testid="prior-strength-reset"]')!;
     await act(async () => reset.click());
-    expect(strength()).toBe(SEQUENCE_LAMBDA);
+    expect(strength()).toBe(LOCAL_SERVICE_LAMBDA);
     expect(reset.disabled).toBe(true);
+    await act(async () => sequenceBtn.click());
+    expect(sequenceBtn.getAttribute("aria-pressed")).toBe("true");
+    expect(strength()).toBe(SEQUENCE_LAMBDA);
     await act(async () => quickBtn.click());
     expect(quickBtn.getAttribute("aria-pressed")).toBe("true");
     expect(strength()).toBe(1.25);

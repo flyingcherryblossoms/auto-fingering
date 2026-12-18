@@ -573,6 +573,7 @@ export function applyScoreRepairToXml(
 ): string {
   const freshDoc = parseMusicXml(rawXmlText, {
     ...deps,
+    retainXmlDom: true,
     ...(scoreDoc.isSingleStaff ? { singleStaffHandOverride: scoreDoc.singleStaffHand ?? scoreDoc.defaultSingleStaffHand } : {}),
   });
   const { xmlDoc } = freshDoc;

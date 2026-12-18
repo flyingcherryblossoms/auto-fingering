@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import type { Cursor, OpenSheetMusicDisplay } from "opensheetmusicdisplay";
-import type { CursorSyncTarget, PlaybackClockAnchor, PlaybackFrame } from "../audio/playbackEngine";
+import type {
+  CursorSyncTarget,
+  PlaybackClockAnchor,
+  PlaybackFrame,
+  PlaybackFrameChannel,
+} from "../audio/playbackEngine";
 import type { MetronomeBeatEvent } from "../audio/metronome";
 import type { Finger, Hand, NoteEvent, PracticeStep, ScoreCoord, ScoreDocument } from "../domain/types";
 import type {
@@ -733,7 +738,13 @@ export function createOsmdScoreRenderer(container: HTMLElement): ScoreRendererHa
       // Slightly more space and weight for fingering numbers on small screens.
       osmd.EngravingRules.FingeringLabelFontHeight = 1.9;
       osmd.EngravingRules.FingeringTextSize = 1.75;
-      await osmd.load(xmlString);
+      if (osmd.GraphicSheet) {
+        (osmd as unknown as { clear?: () => void }).clear?.();
+      }
+      // Strip indentation-only whitespace text nodes before passing to OSMD so its internal
+      // XMLDocument does not retain ~80k inert Blink Text nodes on large scores (export XML is untouched).
+      const compactOsmdXml = xmlString.replace(/>\s+</g, "><");
+      await osmd.load(compactOsmdXml);
       if (request !== generation) return { measureCount: 0, measureGeometry: [] };
       // Let short exercises fill one line without stretching the coda of longer pieces.
       osmd.EngravingRules.StretchLastSystemLine =
@@ -1279,8 +1290,11 @@ export function createOsmdScoreRenderer(container: HTMLElement): ScoreRendererHa
       generation++;
       practiceNotes = undefined;
       practiceHeads.clear();
+      currentScoreDoc = null;
+      currentNoteEvents = [];
       if (!osmd) return;
       osmd.AutoResizeEnabled = false;
+      (osmd as unknown as { clear?: () => void }).clear?.();
       (osmd as unknown as { dispose?: () => void }).dispose?.();
       osmd.cursor?.hide();
       lastCursorKey = null;
@@ -1313,6 +1327,7 @@ export interface ScoreViewerProps {
   practiceHits?: ReadonlySet<number>;
   cursorTarget?: CursorSyncTarget | null;
   playbackFrame?: PlaybackFrame | null;
+  playbackFrameChannel?: PlaybackFrameChannel | null;
   layoutMode?: ScoreLayoutMode;
   readingMode?: ReadingMode;
   onReadingModeChange?: (mode: ReadingMode) => void;
@@ -1369,6 +1384,7 @@ export function ScoreViewer({
   practiceHits,
   cursorTarget = null,
   playbackFrame = null,
+  playbackFrameChannel = null,
   layoutMode = "page",
   readingMode = "normal",
   onReadingModeChange,
@@ -1793,36 +1809,39 @@ export function ScoreViewer({
 
   // Continuous smooth horizontal scroll tracking during playback (~30% from left edge)
   useEffect(() => {
-    if (
-      !measureGeometry ||
-      layoutMode !== "horizontal" ||
-      !playbackFrame ||
-      playbackFrame.state !== "playing" ||
-      manualScrollPaused
-    ) {
+    if (!measureGeometry || layoutMode !== "horizontal" || manualScrollPaused) {
       return;
     }
     const scroller = scrollContainerRef.current;
     if (!scroller) return;
 
-    let targetX: number | null = rendererRef.current?.getCursorOffsetX?.() ?? null;
+    const applyScrollForFrame = (frame: PlaybackFrame | null) => {
+      if (!frame || frame.state !== "playing") return;
+      let targetX: number | null = rendererRef.current?.getCursorOffsetX?.() ?? null;
 
-    if (cursorTarget) {
-      const geo = measureGeometry.find((g) => g.measureIndex === cursorTarget.measureIndex);
-      const bounds = measureTimeBounds.current.get(cursorTarget.measureIndex);
-      if (geo && geo.left !== undefined && geo.width !== undefined && geo.width > 0 && bounds) {
-        const span = Math.max(0.1, bounds.endSec - bounds.startSec);
-        const ratio = Math.max(0, Math.min(1, (playbackFrame.scoreSec - bounds.startSec) / span));
-        const interpX = geo.left + ratio * geo.width;
-        targetX = targetX !== null ? targetX * 0.35 + interpX * 0.65 : interpX;
+      if (cursorTarget) {
+        const geo = measureGeometry.find((g) => g.measureIndex === cursorTarget.measureIndex);
+        const bounds = measureTimeBounds.current.get(cursorTarget.measureIndex);
+        if (geo && geo.left !== undefined && geo.width !== undefined && geo.width > 0 && bounds) {
+          const span = Math.max(0.1, bounds.endSec - bounds.startSec);
+          const ratio = Math.max(0, Math.min(1, (frame.scoreSec - bounds.startSec) / span));
+          const interpX = geo.left + ratio * geo.width;
+          targetX = targetX !== null ? targetX * 0.35 + interpX * 0.65 : interpX;
+        }
       }
-    }
 
-    if (targetX === null) return;
-    const desiredScrollLeft = Math.max(0, targetX - scroller.clientWidth * 0.3);
-    programmaticScrollUntilRef.current = Date.now() + 80;
-    scroller.scrollLeft = desiredScrollLeft;
-  }, [measureGeometry, layoutMode, playbackFrame, manualScrollPaused, cursorTarget]);
+      if (targetX === null) return;
+      const desiredScrollLeft = Math.max(0, targetX - scroller.clientWidth * 0.3);
+      programmaticScrollUntilRef.current = Date.now() + 80;
+      scroller.scrollLeft = desiredScrollLeft;
+    };
+
+    applyScrollForFrame(playbackFrameChannel ? playbackFrameChannel.getSnapshot() : playbackFrame);
+    if (!playbackFrameChannel) return;
+    return playbackFrameChannel.subscribe(() => {
+      applyScrollForFrame(playbackFrameChannel.getSnapshot());
+    });
+  }, [measureGeometry, layoutMode, playbackFrame, playbackFrameChannel, manualScrollPaused, cursorTarget]);
 
   // Page mode: keep cursor visible with a single vertical scroll only when it leaves the viewport
   useEffect(() => {

@@ -8,7 +8,7 @@ export function isBundledPriorDisabled(): boolean {
   return value === "0" || value === "false";
 }
 
-export const DEFAULT_PRIOR_MODE: PriorMode = isBundledPriorDisabled() ? "local-service" : "sequence";
+export const DEFAULT_PRIOR_MODE: PriorMode = "local-service";
 export const LOCAL_SERVICE_LAMBDA = 1.0;
 export const TEMPORAL_LAMBDA = 1.25;
 export const SEQUENCE_LAMBDA = 10;

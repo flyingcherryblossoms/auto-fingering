@@ -23,6 +23,7 @@ FINGERING_PORT="${FINGERING_PORT:-8765}"
 PHYSICS_HOST="${PHYSICS_HOST:-${HAND_PHYSICS_HOST:-127.0.0.1}}"
 PHYSICS_PORT="${PHYSICS_PORT:-${HAND_PHYSICS_PORT:-8766}}"
 MODEL_DIR="${FINGERING_MODEL_DIR:-$ROOT_DIR/models/local-service}"
+FINGERING_CACHE_DIR="${FINGERING_CACHE_DIR:-$ROOT_DIR/uploaded-scores/.fingering-cache}"
 
 FINGERING_PYTHON="${FINGERING_PYTHON:-}"
 PHYSICS_PYTHON="${PHYSICS_PYTHON:-}"
@@ -51,41 +52,41 @@ usage() {
   cat <<'EOF'
 用法: ./scripts/start.sh [选项]
 
-一键启动 MusicXML 钢琴自动指法前端（Vite HTTPS）及本地 Python 后端服务：
-  1. 前端界面与共享乐谱库（Vite dev :5173 或 preview :4173，含 /api/scores）
-  2. 高精度指法推理服务（server.fingering_service，默认 :8765，经 /api/fingering 代理）
+一键启动 MusicXML 钢琴自动指法前端（Vite HTTPS）及本地 Python 后端能力：
+  1. 前端界面、共享乐谱库与按需指法推理中间件（Vite dev :5173 或 preview :4173，含 /api/scores、/api/fingering）
+  2. 高精度指法推理：按需单次子进程运行（server/fingering_service.py --oneshot），推理完成后立即退出，不常驻内存、不占用额外端口，并将推理产物持久化缓存至磁盘
   3. MuJoCo 物理手模服务（services.hand_physics.app.server，默认 :8766，经 /api/physics 代理）
 
 常用选项:
-  --mode <dev|preview>      启动模式：dev（开发热更新）或 preview（生产构建预览），默认 dev
-  --dev                     等价于 --mode dev
-  --preview                 等价于 --mode preview
-  --build                   在 preview 模式下强制重新执行 npm run build
-  --web-host <host>         前端监听地址（默认 0.0.0.0）
-  --web-port <port>         前端端口（dev 默认 5173，preview 默认 4173）
-  --fingering-host <host>   指法服务监听地址（默认 127.0.0.1）
-  --fingering-port <port>   指法服务端口（默认 8765）
-  --physics-host <host>     物理服务监听地址（默认 127.0.0.1）
-  --physics-port <port>     物理服务端口（默认 8766）
-  --model-dir <dir>         指法权重目录（默认 models/local-service）
-  --fingering-python <path> 指定指法服务 Python 解释器路径
-  --physics-python <path>   指定物理服务 Python 解释器路径
-  --no-fingering            不启动指法推理服务（仅前端 + 物理服务，或配合 --no-physics）
-  --no-physics              不启动 MuJoCo 物理手模服务
-  --frontend-only           仅启动前端（等价于 --no-fingering --no-physics）
-  --no-download             缺少权重时不自动从 HuggingFace 下载
-  --auto-port               若默认端口被占用，自动向上顺延可用端口
-  --log-dir <dir>           后端日志目录（默认 $TMPDIR/auto-fingering）
-  --verbose                 将全部前后端日志直接输出到当前终端
-  --check                   仅执行环境与端口预检并输出解析结果，不启动进程
-  -h, --help                显示本帮助信息
+  --mode <dev|preview>        启动模式：dev（开发热更新）或 preview（生产构建预览），默认 dev
+  --dev                       等价于 --mode dev
+  --preview                   等价于 --mode preview
+  --build                     在 preview 模式下强制重新执行 npm run build
+  --web-host <host>           前端监听地址（默认 0.0.0.0）
+  --web-port <port>           前端端口（dev 默认 5173，preview 默认 4173）
+  --fingering-host <host>     兼容参数（按需单次推理模式下不监听独立端口）
+  --fingering-port <port>     兼容参数（按需单次推理模式下不监听独立端口）
+  --physics-host <host>       物理服务监听地址（默认 127.0.0.1）
+  --physics-port <port>       物理服务端口（默认 8766）
+  --model-dir <dir>           指法权重目录（默认 models/local-service）
+  --fingering-cache-dir <dir> 指法推理磁盘缓存目录（默认 uploaded-scores/.fingering-cache）
+  --fingering-python <path>   指定指法推理 Python 解释器路径
+  --physics-python <path>     指定物理服务 Python 解释器路径
+  --no-fingering              禁用按需高精度指法推理（前端将回退到浏览器内置模型）
+  --no-physics                不启动 MuJoCo 物理手模服务
+  --frontend-only             仅启动前端（等价于 --no-fingering --no-physics）
+  --no-download               缺少权重时不自动从 HuggingFace 下载
+  --auto-port                 若默认端口被占用，自动向上顺延可用端口
+  --log-dir <dir>             后端日志目录（默认 $TMPDIR/auto-fingering）
+  --verbose                   将全部前后端日志直接输出到当前终端
+  --check                     仅执行环境与端口预检并输出解析结果，不启动进程
+  -h, --help                  显示本帮助信息
 
 常用环境变量:
-  APP_MODE, WEB_HOST, WEB_PORT, FINGERING_HOST, FINGERING_PORT,
-  PHYSICS_HOST, PHYSICS_PORT, FINGERING_MODEL_DIR,
-  FINGERING_PYTHON, PHYSICS_PYTHON,
-  ENABLE_FINGERING, ENABLE_PHYSICS, AUTO_DOWNLOAD_WEIGHTS,
-  AUTO_PORT, LOG_DIR, VERBOSE
+  APP_MODE, WEB_HOST, WEB_PORT, PHYSICS_HOST, PHYSICS_PORT,
+  FINGERING_MODEL_DIR, FINGERING_CACHE_DIR, FINGERING_PYTHON,
+  PHYSICS_PYTHON, ENABLE_FINGERING, ENABLE_PHYSICS,
+  AUTO_DOWNLOAD_WEIGHTS, AUTO_PORT, LOG_DIR, VERBOSE
 
 示例:
   ./scripts/start.sh
@@ -189,6 +190,15 @@ while [[ $# -gt 0 ]]; do
       ;;
     --model-dir=*)
       MODEL_DIR="${1#*=}"
+      shift
+      ;;
+    --fingering-cache-dir)
+      require_arg $# "$1"
+      FINGERING_CACHE_DIR="$2"
+      shift 2
+      ;;
+    --fingering-cache-dir=*)
+      FINGERING_CACHE_DIR="${1#*=}"
       shift
       ;;
     --fingering-python)
@@ -567,13 +577,13 @@ if [[ ! -f "$ROOT_DIR/.certs/key.pem" || ! -f "$ROOT_DIR/.certs/cert.pem" ]]; th
   fi
 fi
 
-# 探测指法推理服务 Python
+# 探测指法推理 Python（按需单次运行仅需 torch, numpy，无需常驻 uvicorn）
 if [[ "$ENABLE_FINGERING" -eq 1 ]]; then
   RESOLVED_FINGERING_PY=""
   if [[ -n "$FINGERING_PYTHON" ]]; then
     if RESOLVED_FINGERING_PY="$(resolve_executable "$FINGERING_PYTHON")"; then
-      if ! python_has_modules "$RESOLVED_FINGERING_PY" "torch, numpy, fastapi, uvicorn"; then
-        log_err "指定的 --fingering-python ($RESOLVED_FINGERING_PY) 缺少依赖（需要 torch, numpy, fastapi, uvicorn）。"
+      if ! python_has_modules "$RESOLVED_FINGERING_PY" "torch, numpy"; then
+        log_err "指定的 --fingering-python ($RESOLVED_FINGERING_PY) 缺少依赖（需要 torch, numpy）。"
         log_err "  请运行: $RESOLVED_FINGERING_PY -m pip install -r server/requirements-service.txt"
         RESOLVED_FINGERING_PY=""
         PREFLIGHT_ERRORS=$((PREFLIGHT_ERRORS + 1))
@@ -597,18 +607,18 @@ if [[ "$ENABLE_FINGERING" -eq 1 ]]; then
     FINGERING_CANDIDATES+=("python3" "python3.12" "python3.11" "python")
 
     for raw_cand in "${FINGERING_CANDIDATES[@]}"; do
-      if cand="$(resolve_executable "$raw_cand")" && python_has_modules "$cand" "torch, numpy, fastapi, uvicorn"; then
+      if cand="$(resolve_executable "$raw_cand")" && python_has_modules "$cand" "torch, numpy"; then
         RESOLVED_FINGERING_PY="$cand"
         break
       fi
     done
 
     if [[ -z "$RESOLVED_FINGERING_PY" ]]; then
-      log_err "未找到包含指法服务依赖（torch, numpy, fastapi, uvicorn）的 Python 环境。"
+      log_err "未找到包含指法推理依赖（torch, numpy）的 Python 环境。"
       log_err "  推荐安装到现有或新建虚拟环境:"
       log_err "    .venv-physics/bin/pip install -r server/requirements-service.txt"
       log_err "    或创建独立环境: python3 -m venv .venv-fingering && .venv-fingering/bin/pip install -r server/requirements-service.txt"
-      log_err "  如果暂不需要高精度指法服务，可加参数: --no-fingering"
+      log_err "  如果暂不需要高精度指法推理，可加参数: --no-fingering"
       PREFLIGHT_ERRORS=$((PREFLIGHT_ERRORS + 1))
     fi
   fi
@@ -695,14 +705,8 @@ if [[ "$HAS_NODE" -eq 1 ]]; then
     WEB_RESOLVED=1
   fi
 
-  if [[ "$ENABLE_FINGERING" -eq 1 ]]; then
-    if ! port_in_reserved "$FINGERING_PORT" && is_port_free "$FINGERING_HOST" "$FINGERING_PORT"; then
-      reserve_port "$FINGERING_PORT"
-      FINGERING_RESOLVED=1
-    fi
-  else
-    FINGERING_RESOLVED=1
-  fi
+  # 指法推理以按需单次子进程方式运行，不监听独立端口
+  FINGERING_RESOLVED=1
 
   if [[ "$ENABLE_PHYSICS" -eq 1 ]]; then
     if ! port_in_reserved "$PHYSICS_PORT" && is_port_free "$PHYSICS_HOST" "$PHYSICS_PORT"; then
@@ -778,11 +782,12 @@ if [[ "$CHECK_ONLY" -eq 1 ]]; then
   echo "运行模式        : $APP_MODE"
   echo "前端监听        : https://${WEB_HOST}:${WEB_PORT}"
   if [[ "$ENABLE_FINGERING" -eq 1 ]]; then
-    echo "指法推理服务    : 启用 (http://${FINGERING_HOST}:${FINGERING_PORT})"
+    echo "指法推理模式    : 按需单次子进程（不常驻服务，不占用独立端口）"
     echo "指法 Python     : ${FINGERING_PYTHON:-未找到}"
     echo "指法模型权重    : $WEIGHTS_STATUS"
+    echo "指法磁盘缓存    : $FINGERING_CACHE_DIR"
   else
-    echo "指法推理服务    : 未启用 (--no-fingering)"
+    echo "指法推理模式    : 未启用 (--no-fingering)"
   fi
   if [[ "$ENABLE_PHYSICS" -eq 1 ]]; then
     echo "MuJoCo 物理服务 : 启用 (http://${PHYSICS_HOST}:${PHYSICS_PORT})"
@@ -844,36 +849,31 @@ PHYSICS_MUJOCO_VER=""
 PHYSICS_HAND_MODEL=""
 
 if [[ "$ENABLE_FINGERING" -eq 1 ]]; then
-  log_info "正在启动指法推理服务 (${FINGERING_HOST}:${FINGERING_PORT})..."
-  if [[ "$VERBOSE" -eq 1 ]]; then
-    FINGERING_MODEL_DIR="$MODEL_DIR" \
-      "$FINGERING_PYTHON" -m uvicorn server.fingering_service:app \
-      --host "$FINGERING_HOST" --port "$FINGERING_PORT" --log-level info &
-  else
-    FINGERING_MODEL_DIR="$MODEL_DIR" \
-      "$FINGERING_PYTHON" -m uvicorn server.fingering_service:app \
-      --host "$FINGERING_HOST" --port "$FINGERING_PORT" --log-level info \
-      >"$FINGERING_LOG" 2>&1 &
-  fi
-  FINGERING_PID=$!
+  export FINGERING_ENABLED=1
+  export FINGERING_PYTHON="$FINGERING_PYTHON"
+  export FINGERING_MODEL_DIR="$MODEL_DIR"
+  export FINGERING_CACHE_DIR="$FINGERING_CACHE_DIR"
+else
+  export FINGERING_ENABLED=0
 fi
 
 if [[ "$ENABLE_PHYSICS" -eq 1 ]]; then
   log_info "正在启动 MuJoCo 物理服务 (${PHYSICS_HOST}:${PHYSICS_PORT})..."
   if [[ "$VERBOSE" -eq 1 ]]; then
-    "$PHYSICS_PYTHON" -m uvicorn services.hand_physics.app.server:app \
+    MALLOC_ARENA_MAX="${MALLOC_ARENA_MAX:-2}" \
+    OMP_NUM_THREADS="${OMP_NUM_THREADS:-2}" \
+    OPENBLAS_NUM_THREADS="${OPENBLAS_NUM_THREADS:-2}" \
+      "$PHYSICS_PYTHON" -m uvicorn services.hand_physics.app.server:app \
       --host "$PHYSICS_HOST" --port "$PHYSICS_PORT" --log-level info &
   else
-    "$PHYSICS_PYTHON" -m uvicorn services.hand_physics.app.server:app \
+    MALLOC_ARENA_MAX="${MALLOC_ARENA_MAX:-2}" \
+    OMP_NUM_THREADS="${OMP_NUM_THREADS:-2}" \
+    OPENBLAS_NUM_THREADS="${OPENBLAS_NUM_THREADS:-2}" \
+      "$PHYSICS_PYTHON" -m uvicorn services.hand_physics.app.server:app \
       --host "$PHYSICS_HOST" --port "$PHYSICS_PORT" --log-level info \
       >"$PHYSICS_LOG" 2>&1 &
   fi
   PHYSICS_PID=$!
-fi
-
-if [[ "$ENABLE_FINGERING" -eq 1 ]]; then
-  wait_fingering_ready "http://${FINGERING_PROBE_HOST}:${FINGERING_PORT}/health" "$FINGERING_PID" "$FINGERING_LOG"
-  export FINGERING_API_TARGET="http://${FINGERING_PROBE_HOST}:${FINGERING_PORT}"
 fi
 
 if [[ "$ENABLE_PHYSICS" -eq 1 ]]; then
@@ -919,11 +919,8 @@ if [[ "$VERBOSE" -eq 0 ]]; then
 fi
 echo "--------------------------------------------------------------"
 if [[ "$ENABLE_FINGERING" -eq 1 ]]; then
-  echo "  指法推理后端 : 已就绪  http://${FINGERING_PROBE_HOST}:${FINGERING_PORT}"
-  echo "    代理路由   : /api/fingering  (设备: ${FINGERING_DEVICE:-未知}, 模型数: ${FINGERING_MODELS:-未知})"
-  if [[ "$VERBOSE" -eq 0 ]]; then
-    echo "    日志文件   : $FINGERING_LOG"
-  fi
+  echo "  指法推理后端 : 按需单次推理（不常驻进程，推理后立即释放内存）"
+  echo "    路由与缓存 : /api/fingering  (缓存目录: ${FINGERING_CACHE_DIR})"
 else
   echo "  指法推理后端 : 未启用（前端将使用内置指法模型）"
 fi

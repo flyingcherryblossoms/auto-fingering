@@ -17,7 +17,7 @@
 
 ## 功能特性
 
-- **指法推导与乐谱修复**。默认的乐句模型约 164 KiB，直接在浏览器里运行。它结合前后音符和已知指号估计每个音的指法，再按手型、持音和移动时间选择路径。手动锁定一个音时，附近的指法也会参考这个选择。
+- **指法推导与乐谱修复**。默认使用本机「高精度服务」集成模型（通过本地 Python 指法服务计算，不可用时自动回退）；也可切换到约 164 KiB 的乐句模型直接在浏览器里运行。模型结合前后音符和已知指号估计每个音的指法，再按手型、持音和移动时间选择路径。手动锁定一个音时，附近的指法也会参考这个选择。
 - **基本功与逐步练习**。12 个大调 × 音阶或大三和弦琶音 × 一个或两个八度，共 48 份双手谱。可分手练、试听当前步、循环当前小节，练完后查看一次弹对的步数并重练易错小节。
 - **双手 88 键与风险可视化**：五线谱内联指法气泡、`Hand Position` 色带、`Transition Cue`（穿指/跨指/移把/大跨度）与画布左侧逐小节风险边栏；支持多行分页与横向卷轴切换、缩放及 `<` `>` 警告跳转；底部 88 键共用键盘以靛蓝/青绿区分左右手，接入本地 Python MuJoCo 后端与 Three.js 正交半透明双色叠层连续模拟标准 `M` 手型 `Hand Posture`（后端离线时自动降级为目标键位、指号与下一步预告；选用 `S`/`L` 档时提示「手模按标准 M 手型模拟」）。
 - **智能组块拆合与检索锚点**：在独立 Web Worker（`chunking.worker`）中进行符号组块切分、重复族（`Passage Cluster`）识别与运动叠加分析；支持在小节线手动拆合（Split/Merge）及编辑 `Performance Cue` 检索锚点。
@@ -68,12 +68,12 @@ npm run preview
 
 ### 一键启动全部服务（前端 + 高精度指法服务 + MuJoCo 物理手模）
 
-项目包含 1 个前端服务与 2 个本地 Python 后端服务，统一通过 [scripts/start.sh](scripts/start.sh) 一键拉起并由前端 Vite 经同源 HTTPS 代理转发请求（无需跨域或明文配置）：
+项目通过 [scripts/start.sh](scripts/start.sh) 一键启动前端（Vite HTTPS）及本地 Python 能力：高精度指法推理默认以**按需单次子进程**方式运行（不常驻服务、不占用独立端口，并将推理产物持久化到磁盘缓存与浏览器 IndexedDB），MuJoCo 物理手模则经同源 HTTPS 代理转发请求（无需跨域或明文配置）：
 
-| 服务 | 入口 | 默认地址 | Vite 代理路由 | 说明 |
+| 组件 | 入口 | 默认地址 / 形态 | Vite 路由 | 说明 |
 | --- | --- | --- | --- | --- |
 | 前端界面与共享乐谱库 | `vite`（`dev` / `preview`） | `https://0.0.0.0:5173`（preview 为 `4173`） | `/api/scores`（内置中间件） | 必需；首次运行自动在 `.certs/` 生成自签名证书 |
-| 高精度指法推理服务 | [fingering_service.py](server/fingering_service.py) | `http://127.0.0.1:8765` | `/api/fingering` | 可选；设置中切换为「高精度服务」时调用 PyTorch 集成模型 |
+| 高精度指法推理（按需单次） | [fingeringProxy.ts](server/fingeringProxy.ts) + [fingering_service.py](server/fingering_service.py) | 按需拉起单次子进程（推理完即退，零常驻内存） | `/api/fingering`（内置中间件 + 磁盘缓存） | 默认；首次导入时跑一次 PyTorch 集成模型并持久化到 `uploaded-scores/.fingering-cache`，后续秒读缓存 |
 | MuJoCo 物理手模服务 | [server.py](services/hand_physics/app/server.py) | `http://127.0.0.1:8766` | `/api/physics`（含 WebSocket） | 可选；在 88 键键盘上方叠加连续 3D 半透明手部模拟 |
 
 按顺序完成环境准备并启动：
@@ -109,21 +109,21 @@ npm run start:preview
 常用参数变体（不带参数直接运行 `./scripts/start.sh --help` 可查看完整选项与环境变量）：
 
 ```bash
-# 仅启动前端与指法服务，不启动 MuJoCo 物理服务
+# 仅启动前端与按需指法推理，不启动 MuJoCo 物理服务
 ./scripts/start.sh --no-physics
 
-# 仅启动前端与 MuJoCo 物理服务，不启动指法服务（或 --frontend-only 仅启动前端）
+# 禁用按需指法推理（或 --frontend-only 仅启动前端）
 ./scripts/start.sh --no-fingering
 
 # 手动指定端口，或由脚本自动避开被占用端口
-./scripts/start.sh --web-port 8400 --fingering-port 8767 --physics-port 8768
+./scripts/start.sh --web-port 8400 --physics-port 8768
 ./scripts/start.sh --auto-port
 
 # 仅检查依赖、权重与端口占用情况，不实际启动进程
 ./scripts/start.sh --check
 ```
 
-验证服务是否全部就绪：打开终端输出的本地地址（如 `https://localhost:5173`）或局域网地址并信任自签名证书；在设置中选择「高精度服务」即可使用 PyTorch 指法模型，88 键键盘上方会自动显示三维半透明手部模拟。也可运行以下命令检查同源代理接口（如改用其他前端端口请替换 `5173`）：
+验证服务是否全部就绪：打开终端输出的本地地址（如 `https://localhost:5173`）或局域网地址并信任自签名证书；「指法风格」默认即选中「高精度服务」，可使用 PyTorch 指法模型，88 键键盘上方会自动显示三维半透明手部模拟。也可运行以下命令检查同源代理接口（如改用其他前端端口请替换 `5173`）：
 
 ```bash
 curl -kfsS https://localhost:5173/api/fingering/health
@@ -131,10 +131,11 @@ curl -kfsS https://localhost:5173/api/physics/health
 curl -kfsS https://localhost:5173/api/scores
 ```
 
-如需单独手动启动某个后端，可分别运行：
+如需单独手动运行单次指法推理 CLI 或常驻物理服务，可分别运行：
 
 ```bash
-.venv-physics/bin/uvicorn server.fingering_service:app --host 127.0.0.1 --port 8765
+# 单次指法推理 CLI（也支持兼容模式 uvicorn server.fingering_service:app --port 8765）
+python3 server/fingering_service.py --oneshot --input req.json --output res.json
 .venv-physics/bin/uvicorn services.hand_physics.app.server:app --host 127.0.0.1 --port 8766
 ```
 
@@ -149,7 +150,7 @@ curl -kfsS https://localhost:5173/api/scores
 ## 使用流程
 
 1. **选谱**。在首页或乐谱库打开「基本功练习」，先试 C 大调音阶、两个八度、仅右手。也可以上传 `.musicxml`、`.xml` 或 `.mxl`。
-2. **选指法**。在设置里选 S、M、L 手型。先试「乐句模型」，需要微调时拖动「模型影响程度」，松手后重算。也可改用轻量网络、Lumikey 或经典算法。用「忽略原指法」重算前，可先导出一份当前版本。
+2. **选指法**。在设置里选 S、M、L 手型。默认使用「高精度服务」，需要微调时拖动「模型影响程度」，松手后重算。也可改用乐句模型、轻量网络或 Lumikey。用「忽略原指法」重算前，可先导出一份当前版本。
 3. **查看、拆合组块与微调**：选择多行分页或横向卷轴浏览，点击 `<` `>` 在警告/高风险之间跳转；点击「组块拆合 · 检索锚点 · 编辑」微调分段与提示语；停止状态下点击音符设置锚点并局部重算。
 4. **练琴**。用 `←` `→` 逐步读谱，点「听本步」试听，点「练本节」从小节开头等待并循环。选择「等待模式」后按播放，可以边弹边前进。需要按键回声时打开「按键发声」。熟悉后进入「专注读谱」，点「隐藏指法」自测，按 `Esc` 退出。
    - PC 上点击「电脑键位」查看按键，`Z–M` 和 `Q–I` 对应两排白键，`[` 和 `]` 降低或升高一个八度。点击谱面缩放百分比可恢复自动大小。
