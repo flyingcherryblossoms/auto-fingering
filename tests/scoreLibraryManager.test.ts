@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import App from "../src/App";
-import { ScoreLibraryManager } from "../src/components/ScoreLibraryManager";
+import { ScoreLibrarySidebar } from "../src/components/ScoreLibrarySidebar";
 import { exampleScores } from "../src/musicxml/exampleScores";
 import { loadScoreInput } from "../src/musicxml/scoreSession";
 import { getScoreIdentity } from "../src/persistence/fingerprint";
@@ -33,6 +33,7 @@ afterEach(() => {
   container?.remove();
   container = null;
   vi.unstubAllGlobals();
+  window.localStorage.removeItem("auto-fingering:library-sidebar-open");
   useStudioStore.getState().reset();
 });
 
@@ -123,12 +124,12 @@ function oneNoteMidi(): Uint8Array {
   ]);
 }
 
-describe("ScoreLibraryManager", () => {
+describe("ScoreLibrarySidebar", () => {
   it("shows the destructive warning only after asking to delete and can cancel", async () => {
     const onDelete = vi.fn(async () => {});
     const onClose = vi.fn();
-    const node = mount(createElement(ScoreLibraryManager, {
-      library: ["song.mid", "other.musicxml"], onDelete, onClose,
+    const node = mount(createElement(ScoreLibrarySidebar, {
+      library: ["song.mid", "other.musicxml"], onDelete, onClose, onSelect: () => {},
     }));
     await tick();
     expect(node.querySelector('[data-testid="score-library-delete-confirm"]')).toBeNull();
@@ -144,14 +145,28 @@ describe("ScoreLibraryManager", () => {
 
   it("keeps the confirmation open and reports an error when deletion fails", async () => {
     const onDelete = vi.fn(async () => { throw new Error("disk is read-only"); });
-    const node = mount(createElement(ScoreLibraryManager, {
-      library: ["song.mid"], onDelete, onClose: () => {},
+    const node = mount(createElement(ScoreLibrarySidebar, {
+      library: ["song.mid"], onDelete, onClose: () => {}, onSelect: () => {},
     }));
     await tick();
     await act(async () => { node.querySelector<HTMLButtonElement>('button[aria-label="删除 song.mid"]')!.click(); });
     await act(async () => { node.querySelector<HTMLButtonElement>('[data-testid="score-library-delete-confirm"] button')!.click(); });
     expect(node.querySelector('[role="alert"]')?.textContent).toContain("disk is read-only");
     expect(node.querySelector('[data-testid="score-library-delete-confirm"]')).not.toBeNull();
+  });
+
+  it("is an inline left-hand panel that can be closed", async () => {
+    const onClose = vi.fn();
+    const node = mount(createElement(ScoreLibrarySidebar, {
+      library: ["song.mid"], onDelete: async () => {}, onClose, onSelect: () => {},
+    }));
+    await tick();
+    expect(node.querySelector('[data-testid="score-library-sidebar"]')).not.toBeNull();
+    expect(node.querySelector('[role="dialog"]')).toBeNull();
+    await act(async () => {
+      node.querySelector<HTMLButtonElement>('[data-testid="score-library-sidebar"] button[aria-label="隐藏乐谱库列表"]')!.click();
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -190,8 +205,7 @@ describe("score library management from the studio", () => {
     const node = mount(createElement(App, appProps(storage)));
     await tick(); await tick();
 
-    await act(async () => { node.querySelector<HTMLButtonElement>('[data-testid="score-library-manage"]')!.click(); });
-    expect(node.querySelector('[data-testid="score-library-manager"]')?.textContent).toContain("melody.xml");
+    expect(node.querySelector('[data-testid="score-library-sidebar"]')?.textContent).toContain("melody.xml");
     await act(async () => { node.querySelector<HTMLButtonElement>('button[aria-label="删除 melody.xml"]')!.click(); });
     expect(node.querySelector('[data-testid="score-library-delete-confirm"]')?.textContent)
       .toContain("会一起删除练习记录等数据");
@@ -203,7 +217,8 @@ describe("score library management from the studio", () => {
     expect(await storage.all("practiceEvents")).toEqual([]);
     expect(await storage.get("workspacePrefs", "song-piece")).toBeUndefined();
     expect(node.querySelector('button[aria-label="删除 melody.xml"]')).toBeNull();
-    expect(node.textContent).toContain("曲库中还没有导入的乐谱");
+    expect(node.querySelector('[data-testid="score-library-sidebar"]')?.textContent).toContain("还没有导入的乐谱");
+    expect(node.querySelector<HTMLButtonElement>('[data-testid="score-library-toggle"]')?.getAttribute("aria-expanded")).toBe("true");
   });
 
   it("uploads a MIDI file, converts it to a playable score, and keeps the original .mid in the library", async () => {
@@ -268,7 +283,6 @@ describe("score library management from the studio", () => {
     expect(useStudioStore.getState().fileName).toBe("melody.xml");
     expect(useStudioStore.getState().scoreDoc).not.toBeNull();
 
-    await act(async () => { node.querySelector<HTMLButtonElement>('[data-testid="score-library-manage"]')!.click(); });
     await act(async () => { node.querySelector<HTMLButtonElement>('button[aria-label="删除 melody.xml"]')!.click(); });
     await act(async () => { node.querySelector<HTMLButtonElement>('[data-testid="score-library-delete-confirm"] button')!.click(); });
     await tick(); await tick();
@@ -279,5 +293,40 @@ describe("score library management from the studio", () => {
     expect(await storage.all("practiceEvents")).toEqual([]);
     expect(await storage.all("scoreBlobs")).toEqual([]);
     expect(await storage.get("workspacePrefs", "song-piece")).toBeUndefined();
+  });
+
+  it("hides the left list from its own close button and restores it from the header toggle", async () => {
+    const fetch = libraryServer(["melody.xml"], { "melody.xml": exampleScores[0].xml });
+    vi.stubGlobal("fetch", fetch);
+    const node = mount(createElement(App, appProps(createInMemoryStorage())));
+    await tick();
+    expect(node.querySelector('[data-testid="score-library-sidebar"]')).not.toBeNull();
+    const toggle = () => node.querySelector<HTMLButtonElement>('[data-testid="score-library-toggle"]')!;
+    await act(async () => {
+      node.querySelector<HTMLButtonElement>('[data-testid="score-library-sidebar"] button[aria-label="隐藏乐谱库列表"]')!.click();
+    });
+    expect(node.querySelector('[data-testid="score-library-sidebar"]')).toBeNull();
+    expect(toggle().getAttribute("aria-expanded")).toBe("false");
+    await act(async () => { toggle().click(); });
+    expect(node.querySelector('[data-testid="score-library-sidebar"]')).not.toBeNull();
+    expect(toggle().getAttribute("aria-expanded")).toBe("true");
+    expect(window.localStorage.getItem("auto-fingering:library-sidebar-open")).toBe("1");
+    await act(async () => { toggle().click(); });
+    expect(node.querySelector('[data-testid="score-library-sidebar"]')).toBeNull();
+    expect(window.localStorage.getItem("auto-fingering:library-sidebar-open")).toBe("0");
+  });
+
+  it("opens a library score from the left-hand list", async () => {
+    const storage = createInMemoryStorage();
+    const fetch = libraryServer(["melody.xml"], { "melody.xml": exampleScores[0].xml });
+    vi.stubGlobal("fetch", fetch);
+    const node = mount(createElement(App, appProps(storage)));
+    await tick(); await tick();
+    expect(node.querySelector('[data-testid="score-library-sidebar"]')?.textContent).toContain("melody.xml");
+    await act(async () => { node.querySelector<HTMLButtonElement>('button[aria-label="打开 melody.xml"]')!.click(); });
+    await tick(); await tick();
+    expect(useStudioStore.getState().fileName).toBe("melody.xml");
+    expect(useStudioStore.getState().scoreDoc?.measureCount).toBeGreaterThan(0);
+    expect(useStudioStore.getState().errorMsg).toBeNull();
   });
 });

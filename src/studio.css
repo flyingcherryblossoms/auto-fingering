@@ -451,3 +451,220 @@
 }
 .keyboard-intro .typing-labels { margin-left: 8px; padding: 5px 8px; }
 .typing-labels[aria-pressed=true] { background: #c8e8e2; color: #07443e; }
+
+/* Collapsible left-hand score library. It sits beside the current page (and the
+   piano in the workspace) instead of covering the score like a dialog. */
+.studio-body {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: stretch;
+  width: 100%;
+  min-height: 0;
+}
+.studio-content {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.start-page .studio-body { align-items: flex-start; }
+.start-page .studio-content { min-height: auto; }
+
+.library-sidebar {
+  box-sizing: border-box;
+  display: flex;
+  flex: 0 0 clamp(216px, 19vw, 256px);
+  flex-direction: column;
+  min-height: 0;
+  max-height: 100%;
+  padding: 12px 9px 9px;
+  overflow: hidden;
+  border: 1px solid #dbe5e2;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 2px 8px #173c3a08;
+}
+.workspace .library-sidebar {
+  align-self: stretch;
+  margin: 5px 0 5px var(--gutter);
+}
+.start-page .library-sidebar {
+  position: sticky;
+  top: 12px;
+  align-self: flex-start;
+  max-height: calc(100dvh - 24px);
+  margin: var(--section-gap) 0 0 var(--gutter);
+  z-index: 2;
+}
+.library-sidebar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+  padding: 1px 3px 10px;
+  border-bottom: 1px solid #e3ece9;
+}
+.library-sidebar-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  margin: 0;
+  color: #173f3c;
+  font-size: 15px;
+  font-weight: 650;
+}
+.library-count {
+  min-width: 22px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #e9f5f2;
+  color: #2d625b;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.library-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 29px;
+  height: 29px;
+  border-radius: 7px;
+  color: #4c6763;
+}
+.library-icon-btn:hover:enabled { background: #edf5f2; color: var(--color-teal-700); }
+.library-icon-btn:disabled { opacity: .45; }
+.library-list {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 3px;
+  min-height: 0;
+  margin: 8px 0 0;
+  padding: 0 2px 0 0;
+  overflow-y: auto;
+  list-style: none;
+  scrollbar-width: thin;
+}
+.library-item {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+  border-radius: 8px;
+}
+.library-item:hover { background: #f3f8f7; }
+.library-open-btn {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 7px 5px;
+  border-radius: 7px;
+  color: #294945;
+  font-size: 13px;
+  text-align: left;
+}
+.library-open-btn:hover:enabled { color: var(--color-teal-700); }
+.library-open-btn:disabled { opacity: .5; }
+.library-file-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.library-delete-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 29px;
+  height: 29px;
+  border-radius: 7px;
+  color: #a14b4b;
+  opacity: .72;
+}
+.library-delete-btn:hover:enabled { background: #fdebea; color: #991b1b; opacity: 1; }
+.library-delete-btn:disabled { opacity: .35; }
+.library-empty {
+  margin: 10px 2px 0;
+  padding: 16px 10px;
+  border: 1px dashed #d3e0dc;
+  border-radius: 10px;
+  background: #f8fbfa;
+  color: #687c78;
+  font-size: 12px;
+  line-height: 1.7;
+  text-align: center;
+}
+.library-message {
+  flex-shrink: 0;
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.55;
+}
+.library-message-error { background: #fef2f2; color: #991b1b; }
+.library-message-ok { background: #effaf7; color: #115e59; }
+.library-delete-confirm {
+  flex-shrink: 0;
+  margin-top: 10px;
+  padding: 10px;
+  border: 1px solid #fecaca;
+  border-radius: 10px;
+  background: #fff6f5;
+  color: #7f1d1d;
+  font-size: 12px;
+  line-height: 1.65;
+}
+.library-delete-confirm h3 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.library-confirm-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.library-confirm-delete {
+  padding: 5px 10px;
+  border: 1px solid #b91c1c;
+  border-radius: 6px;
+  background: #b91c1c;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+}
+.library-confirm-delete:hover:enabled { background: #991b1b; }
+.library-confirm-delete:disabled { opacity: .55; }
+.library-confirm-cancel {
+  padding: 5px 10px;
+  border: 1px solid #d4dfdc;
+  border-radius: 6px;
+  background: #fff;
+  font-size: 12px;
+}
+.library-confirm-cancel:hover:enabled { background: #f6faf9; }
+.library-confirm-cancel:disabled { opacity: .55; }
+.library-sidebar-footer {
+  flex-shrink: 0;
+  margin-top: 8px;
+  padding: 9px 3px 1px;
+  border-top: 1px solid #e7eeec;
+  color: #70827f;
+  font-size: 11px;
+  line-height: 1.55;
+}
+@media (max-width: 1199px) {
+  /* With the list open, keep the welcome content readable on smaller laptops. */
+  .start-page .studio-body:has(.library-sidebar) .studio-content {
+    --gutter: clamp(16px, 2.4vw, 36px);
+  }
+  .start-page .studio-body:has(.library-sidebar) .example-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

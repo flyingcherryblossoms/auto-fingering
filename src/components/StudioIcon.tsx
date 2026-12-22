@@ -23,6 +23,7 @@ const paths = {
   pause: "M6 5h4v14H6zM14 5h4v14h-4z",
   stop: "M5 5h14v14H5z",
   trash: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6",
+  sidebar: "M3 5h18v14H3zM9 5v14M6 9v2m0 3v2",
 };
 
 export function StudioIcon({ name, size = 17 }: { name: keyof typeof paths; size?: number }) {

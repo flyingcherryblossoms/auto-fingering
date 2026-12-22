@@ -31,7 +31,7 @@ import { GuidedSessionLaunchCard } from "./components/GuidedSessionLaunchCard";
 import { GuidedSessionHeader } from "./components/GuidedSessionHeader";
 import { GuidedControlStrip } from "./components/GuidedControlStrip";
 import { ScoreWelcome } from "./components/ScoreWelcome";
-import { ScoreLibraryManager } from "./components/ScoreLibraryManager";
+import { ScoreLibrarySidebar } from "./components/ScoreLibrarySidebar";
 import { TechniqueStudyDialog } from "./components/TechniqueStudyDialog";
 import { PracticeStepGuide } from "./components/PracticeStepGuide";
 import { StudioIcon } from "./components/StudioIcon";
@@ -86,6 +86,16 @@ export interface AppProps {
   simulationProvider?: HandSimulationProvider | null;
 }
 
+const LIBRARY_SIDEBAR_STORAGE_KEY = "auto-fingering:library-sidebar-open";
+
+function initialLibrarySidebarOpen(): boolean {
+  try {
+    const saved = globalThis.localStorage?.getItem(LIBRARY_SIDEBAR_STORAGE_KEY);
+    if (saved === "0" || saved === "1") return saved === "1";
+  } catch { /* browser storage may be blocked */ }
+  return true;
+}
+
 export default function App({
   solverClientFactory,
   chunkingClientFactory,
@@ -111,10 +121,16 @@ export default function App({
   const [studyOpen, setStudyOpen] = useState(false);
   const [reading, setReading] = useState<ReadingMode>("normal");
   const [backupOpen, setBackupOpen] = useState<boolean>(false);
-  const [libraryManagerOpen, setLibraryManagerOpen] = useState<boolean>(false);
+  const [librarySidebarOpen, setLibrarySidebarOpen] = useState<boolean>(initialLibrarySidebarOpen);
   const [showStatusBar, setShowStatusBar] = useState<boolean>(true);
   const [showPianoOverhead, setShowPianoOverhead] = useState<boolean>(false);
   const [showFullPalm, setShowFullPalm] = useState(true);
+
+  useEffect(() => {
+    try {
+      globalThis.localStorage?.setItem(LIBRARY_SIDEBAR_STORAGE_KEY, librarySidebarOpen ? "1" : "0");
+    } catch { /* the toggle still works for this page view */ }
+  }, [librarySidebarOpen]);
 
   const fileName = useStudioStore((s) => s.fileName);
   const scoreTitle = useStudioStore((s) => s.scoreTitle);
@@ -545,6 +561,7 @@ export default function App({
   );
 
   const readingOnly = reading !== "normal" && scoreDoc !== null && guided.studioMode === "free";
+  const showLibrarySidebar = librarySidebarOpen && guided.studioMode === "free" && !readingOnly;
   const hideFingers = readingOnly && reading === "unmarked";
   const closeAllModals = () => {
     if (readingOnly && !popoverOpen && !settingsOpen && !studyOpen && !backupOpen) setReading("normal");
@@ -554,7 +571,6 @@ export default function App({
     waiting.setPracticeReportOpen(false);
     setSettingsOpen(false);
     setStudyOpen(false);
-    setLibraryManagerOpen(false);
   };
 
   const showStepGuide = guided.studioMode === "free" &&
@@ -579,7 +595,7 @@ export default function App({
     routeGuidedKeyboardEvent: guided.routeGuidedKeyboardEvent,
     triggerCoachAction,
     togglePlayPause: waiting.togglePlayPause,
-    onStep: showStepGuide && !settingsOpen && !studyOpen && !backupOpen && !libraryManagerOpen && !scoreCtrl.repairPanelOpen &&
+    onStep: showStepGuide && !settingsOpen && !studyOpen && !backupOpen && !scoreCtrl.repairPanelOpen &&
       playback.abPickStep === "idle" && scoreDoc ? waiting.movePracticeStep : undefined,
     handleMidiInputEventRef: playback.handleMidiInputEventRef,
   });
@@ -752,7 +768,8 @@ export default function App({
             persistence.dismissReminder();
           }}
           onLibrarySelect={(name) => void fileActions.handleLibrarySelect(name)}
-          onOpenLibraryManager={() => setLibraryManagerOpen(true)}
+          librarySidebarOpen={librarySidebarOpen}
+          onToggleLibrarySidebar={() => setLibrarySidebarOpen((open) => !open)}
           onChangePracticeMode={waiting.handlePracticeModeChange}
           onSingleStaffHandToggle={(hand) => void scoreCtrl.handleSingleStaffHandToggle(hand)}
           onIgnoreExistingToggle={scoreCtrl.handleIgnoreExistingToggle}
@@ -766,6 +783,16 @@ export default function App({
         </FreeStudioHeader>
       )}
 
+      <div className="studio-body">
+        {showLibrarySidebar && (
+          <ScoreLibrarySidebar
+            library={fileActions.library}
+            onClose={() => setLibrarySidebarOpen(false)}
+            onSelect={(name) => void fileActions.handleLibrarySelect(name)}
+            onDelete={fileActions.handleLibraryDelete}
+          />
+        )}
+        <div className="studio-content">
       <main className={scoreDoc ? "workspace-main" : "welcome-main"}>
         {guided.studioMode === "guided" && guided.sessionPhase === "launch" && (
           <GuidedSessionLaunchCard
@@ -850,13 +877,6 @@ export default function App({
             onArchive={
               scoreDoc && persistence.getActive() ? workspaceScores.handleArchivePiece : undefined
             }
-          />
-        )}
-        {libraryManagerOpen && (
-          <ScoreLibraryManager
-            library={fileActions.library}
-            onClose={() => setLibraryManagerOpen(false)}
-            onDelete={fileActions.handleLibraryDelete}
           />
         )}
         {workspaceScores.openChoice && (
@@ -1160,6 +1180,8 @@ export default function App({
             }
           />
         )}
+      </div>
+        </div>
       </div>
 
       {persistence.backupReminder && (

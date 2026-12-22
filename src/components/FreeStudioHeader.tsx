@@ -34,7 +34,8 @@ export interface FreeStudioHeaderProps {
   children?: ReactNode;
   onOpenBackup: () => void;
   onLibrarySelect: (name: string) => void;
-  onOpenLibraryManager: () => void;
+  librarySidebarOpen: boolean;
+  onToggleLibrarySidebar: () => void;
   onChangePracticeMode: (mode: PracticeMode) => void;
   onSingleStaffHandToggle: (hand: Hand) => void;
   onIgnoreExistingToggle: (checked: boolean) => void;
@@ -71,7 +72,8 @@ export function FreeStudioHeader({
   children,
   onOpenBackup,
   onLibrarySelect,
-  onOpenLibraryManager,
+  librarySidebarOpen,
+  onToggleLibrarySidebar,
   onChangePracticeMode,
   onSingleStaffHandToggle,
   onIgnoreExistingToggle,
@@ -130,13 +132,15 @@ export function FreeStudioHeader({
           </label>
           <button
             type="button"
-            data-testid="score-library-manage"
+            data-testid="score-library-toggle"
             className="nav-action"
-            aria-label="管理曲库"
-            title="曲库管理"
-            onClick={onOpenLibraryManager}
+            aria-label={librarySidebarOpen ? "隐藏乐谱库列表" : "显示乐谱库列表"}
+            title={librarySidebarOpen ? "隐藏乐谱库列表" : "显示乐谱库列表"}
+            aria-expanded={librarySidebarOpen}
+            aria-controls="score-library-sidebar"
+            onClick={onToggleLibrarySidebar}
           >
-            <StudioIcon name="trash" size={16} /><span>管理</span>
+            <StudioIcon name="sidebar" size={16} /><span>曲库列表</span>
           </button>
           {hasPersistenceStorage && (
             <button

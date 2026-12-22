@@ -78,7 +78,7 @@ Open Guided Session from the top bar for time-boxed practice (`15`, `25`, or `40
 
 ### Local storage and CLI tools
 
-Practice history, anchor drafts, and chunk edits persist in browser IndexedDB with cross-device JSON backup and union merge. Uploaded or dropped scores are also sent to the same-origin `/api/scores` library (`uploaded-scores/` on the included dev/preview servers), while built-in studies and examples stay local. The Manage button beside Score Library deletes an imported score and, after an explicit confirmation warning, clears that piece's practice records, fingering drafts, progress, preferences, and cached score data in this browser. The repository also includes `npm run musescore:import` (`bin/musescore-import.mjs`) to convert MuseScore 4 SVG pages and MIDI into `.musicxml` or `.mxl`.
+Practice history, anchor drafts, and chunk edits persist in browser IndexedDB with cross-device JSON backup and union merge. Uploaded or dropped scores are also sent to the same-origin `/api/scores` library (`uploaded-scores/` on the included dev/preview servers), while built-in studies and examples stay local. A collapsible Score Library list on the left opens or deletes imported scores; toggle it with the Score list button in the header or the button in the list header. Deleting a score shows an explicit confirmation warning and clears that piece's practice records, fingering drafts, progress, preferences, and cached score data in this browser. The repository also includes `npm run musescore:import` (`bin/musescore-import.mjs`) to convert MuseScore 4 SVG pages and MIDI into `.musicxml` or `.mxl`.
 
 ## Quick start
 
@@ -156,7 +156,7 @@ To render offline high-resolution video from a MuJoCo trajectory JSON (requires 
 
 ## Basic usage
 
-1. Open Technique Studies from the welcome screen or score library (a two-octave C major scale is a quick starting point), or upload a `.musicxml`, `.xml`, `.mxl`, `.mid`, or `.midi` file. Use Manage beside Score Library to remove uploaded scores.
+1. Open Technique Studies from the welcome screen or score library (a two-octave C major scale is a quick starting point), or upload a `.musicxml`, `.xml`, `.mxl`, `.mid`, or `.midi` file. Use the collapsible Score Library list on the left to open or remove uploaded scores; the Score list button in the header toggles it.
 2. Open Settings to pick hand span (`S`, `M`, or `L`) and fingering style; drag the model influence slider and release to recompute if needed.
 3. Switch between horizontal scroll and paginated layout, jump between risk markers with `<` and `>`, and click any note while stopped to pin a finger and locally re-solve.
 4. Step through with `←` and `→`, audition a step, loop the current measure, or enable Waiting Mode to advance as you play. Without a MIDI piano, desktop users can play white keys on `Z-M` and `Q-I` (`[` and `]` shift octaves), and iPad users can zoom the keyboard for multi-touch chords. Use Focus view and Hide fingerings to test recall (`Esc` exits).
