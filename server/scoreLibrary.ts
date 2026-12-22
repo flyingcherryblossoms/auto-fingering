@@ -4,7 +4,7 @@ import zlib from "node:zlib";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Plugin } from "vite";
 
-const ALLOWED = /\.(musicxml|xml|mxl)$/i;
+const ALLOWED = /\.(musicxml|xml|mxl|mid|midi)$/i;
 const TEXT_XML = /\.(musicxml|xml)$/i;
 const MAX_BYTES = 50 * 1024 * 1024;
 

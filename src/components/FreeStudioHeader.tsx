@@ -34,6 +34,7 @@ export interface FreeStudioHeaderProps {
   children?: ReactNode;
   onOpenBackup: () => void;
   onLibrarySelect: (name: string) => void;
+  onOpenLibraryManager: () => void;
   onChangePracticeMode: (mode: PracticeMode) => void;
   onSingleStaffHandToggle: (hand: Hand) => void;
   onIgnoreExistingToggle: (checked: boolean) => void;
@@ -70,6 +71,7 @@ export function FreeStudioHeader({
   children,
   onOpenBackup,
   onLibrarySelect,
+  onOpenLibraryManager,
   onChangePracticeMode,
   onSingleStaffHandToggle,
   onIgnoreExistingToggle,
@@ -126,6 +128,16 @@ export function FreeStudioHeader({
               </optgroup>
             </select>
           </label>
+          <button
+            type="button"
+            data-testid="score-library-manage"
+            className="nav-action"
+            aria-label="管理曲库"
+            title="曲库管理"
+            onClick={onOpenLibraryManager}
+          >
+            <StudioIcon name="trash" size={16} /><span>管理</span>
+          </button>
           {hasPersistenceStorage && (
             <button
               type="button"

@@ -93,7 +93,7 @@ export function ScoreWelcome({ optionsId, status, error, onBrowse, onUpload, onE
             <span className="drag-hint">或拖放文件到这里</span>
           </div>
           <div className="import-hints">
-            <span>支持 .musicxml、.xml、.mxl</span>
+            <span>支持 .musicxml、.xml、.mxl、.mid、.midi</span>
             <button type="button" popoverTarget={optionsId}>
               <StudioIcon name="sliders" size={15} />导入选项
             </button>

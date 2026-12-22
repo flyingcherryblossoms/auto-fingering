@@ -74,7 +74,7 @@ it("releases active simulated keys and cancels upcoming strikes on transport Sto
     </measure></part></score-partwise>`;
   const ui = studio();
   await ui.render("/?simMidi=1");
-  const input = ui.element.querySelector('input[accept=".musicxml,.xml,.mxl"]')!;
+  const input = ui.element.querySelector('input[accept=".musicxml,.xml,.mxl,.mid,.midi"]')!;
   Object.defineProperty(input, "files", { value: [{ name: "duet.musicxml", text: async () => xml }] });
   await act(async () => input.dispatchEvent(new Event("change", { bubbles: true })));
   await ui.click("waiting-mode-toggle-btn");

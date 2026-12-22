@@ -211,7 +211,7 @@ describe("walking skeleton end-to-end headless pipeline", () => {
 
     // 4. App UI renders .musicxml/.xml/.mxl upload, export format, settings button, and ignore-original-fingerings toggle
     const appHtml = renderToStaticMarkup(createElement(App));
-    expect(appHtml).toContain('accept=".musicxml,.xml,.mxl"');
+    expect(appHtml).toContain('accept=".musicxml,.xml,.mxl,.mid,.midi"');
     expect(appHtml).toContain('aria-label="导出格式"');
     expect(appHtml).toContain('data-testid="header-midi-status-btn"');
     expect(appHtml).toContain("忽略原谱已有指法");

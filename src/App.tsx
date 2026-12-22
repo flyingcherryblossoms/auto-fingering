@@ -25,12 +25,13 @@ import { useExternalFocusCoach } from "./hooks/useExternalFocusCoach";
 import { usePlaybackAndMidi } from "./hooks/usePlaybackAndMidi";
 import { useStudioScoreController } from "./hooks/useStudioScoreController";
 import { useWaitingModePractice } from "./hooks/useWaitingModePractice";
-import { useScoreFileActions } from "./hooks/useScoreFileActions";
+import { SCORE_FILE_ACCEPT, useScoreFileActions } from "./hooks/useScoreFileActions";
 import { useStudioKeyboardShortcuts } from "./hooks/useStudioKeyboardShortcuts";
 import { GuidedSessionLaunchCard } from "./components/GuidedSessionLaunchCard";
 import { GuidedSessionHeader } from "./components/GuidedSessionHeader";
 import { GuidedControlStrip } from "./components/GuidedControlStrip";
 import { ScoreWelcome } from "./components/ScoreWelcome";
+import { ScoreLibraryManager } from "./components/ScoreLibraryManager";
 import { TechniqueStudyDialog } from "./components/TechniqueStudyDialog";
 import { PracticeStepGuide } from "./components/PracticeStepGuide";
 import { StudioIcon } from "./components/StudioIcon";
@@ -110,6 +111,7 @@ export default function App({
   const [studyOpen, setStudyOpen] = useState(false);
   const [reading, setReading] = useState<ReadingMode>("normal");
   const [backupOpen, setBackupOpen] = useState<boolean>(false);
+  const [libraryManagerOpen, setLibraryManagerOpen] = useState<boolean>(false);
   const [showStatusBar, setShowStatusBar] = useState<boolean>(true);
   const [showPianoOverhead, setShowPianoOverhead] = useState<boolean>(false);
   const [showFullPalm, setShowFullPalm] = useState(true);
@@ -412,6 +414,24 @@ export default function App({
     fileName,
     exportFormat,
     mxlContainer,
+    practiceStorage: persistence.storage,
+    beforeLibraryDelete: async (name) => {
+      const state = useStudioStore.getState();
+      if (!state.scoreDoc || state.fileName !== name) return false;
+      workspaceScores.beginScoreOpen();
+      playback.playbackEngineRef.current?.stop();
+      useGuidedSessionStore.getState().endSession();
+      useGuidedSessionStore.getState().setPiecePracticeState(null);
+      await persistence.deactivate();
+      return true;
+    },
+    afterLibraryDelete: (wasActive) => {
+      if (!wasActive) return;
+      resetAllPracticeProgress();
+      useStudioStore.getState().reset();
+      setPopoverOpen(false);
+      setDiffDropdownOpen(false);
+    },
   });
 
   const guided = useGuidedSessionController({
@@ -534,6 +554,7 @@ export default function App({
     waiting.setPracticeReportOpen(false);
     setSettingsOpen(false);
     setStudyOpen(false);
+    setLibraryManagerOpen(false);
   };
 
   const showStepGuide = guided.studioMode === "free" &&
@@ -558,7 +579,7 @@ export default function App({
     routeGuidedKeyboardEvent: guided.routeGuidedKeyboardEvent,
     triggerCoachAction,
     togglePlayPause: waiting.togglePlayPause,
-    onStep: showStepGuide && !settingsOpen && !studyOpen && !backupOpen && !scoreCtrl.repairPanelOpen &&
+    onStep: showStepGuide && !settingsOpen && !studyOpen && !backupOpen && !libraryManagerOpen && !scoreCtrl.repairPanelOpen &&
       playback.abPickStep === "idle" && scoreDoc ? waiting.movePracticeStep : undefined,
     handleMidiInputEventRef: playback.handleMidiInputEventRef,
   });
@@ -663,7 +684,7 @@ export default function App({
       <input
         type="file"
         ref={fileInput}
-        accept=".musicxml,.xml,.mxl"
+        accept={SCORE_FILE_ACCEPT}
         className="hidden"
         onChange={fileActions.handleFileChange}
       />
@@ -731,6 +752,7 @@ export default function App({
             persistence.dismissReminder();
           }}
           onLibrarySelect={(name) => void fileActions.handleLibrarySelect(name)}
+          onOpenLibraryManager={() => setLibraryManagerOpen(true)}
           onChangePracticeMode={waiting.handlePracticeModeChange}
           onSingleStaffHandToggle={(hand) => void scoreCtrl.handleSingleStaffHandToggle(hand)}
           onIgnoreExistingToggle={scoreCtrl.handleIgnoreExistingToggle}
@@ -828,6 +850,13 @@ export default function App({
             onArchive={
               scoreDoc && persistence.getActive() ? workspaceScores.handleArchivePiece : undefined
             }
+          />
+        )}
+        {libraryManagerOpen && (
+          <ScoreLibraryManager
+            library={fileActions.library}
+            onClose={() => setLibraryManagerOpen(false)}
+            onDelete={fileActions.handleLibraryDelete}
           />
         )}
         {workspaceScores.openChoice && (

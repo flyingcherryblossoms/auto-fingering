@@ -1,5 +1,5 @@
 import {
-  SCHEMA_VERSION, storeKeyPaths, type PracticeStoragePort, type PracticeStorageRecords,
+  SCHEMA_VERSION, storeKeyPaths, type PracticeStorageDelete, type PracticeStoragePort, type PracticeStorageRecords,
   type PracticeStore, type ScoreCacheOptions,
 } from "./storagePort";
 import { copyStorageRecord } from "./storageRecords";
@@ -47,6 +47,11 @@ export function createInMemoryStorage(options: ScoreCacheOptions = {}): Practice
       if (!blobs.length) return;
       for (const blob of blobs) records.scoreBlobs.set(blob.fingerprint, blob);
       for (const key of scoreCache.evictionKeys([...records.scoreBlobs.values()])) records.scoreBlobs.delete(key);
+    },
+    async deleteRecords(keys: PracticeStorageDelete) {
+      for (const store of Object.keys(keys) as PracticeStore[]) {
+        for (const key of keys[store] ?? []) records[store].delete(key);
+      }
     },
     async applyPracticeEventGradeOverride(eventId, userGradeOverride) {
       if (userGradeOverride !== 2) return;

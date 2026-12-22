@@ -174,7 +174,7 @@ it.each(["full", "metadata-only"] as const)("applies a %s backup to an already o
 });
 
 async function openFile(element: HTMLElement, source: string) {
-  const input = element.querySelector<HTMLInputElement>('input[accept=".musicxml,.xml,.mxl"]')!;
+  const input = element.querySelector<HTMLInputElement>('input[accept=".musicxml,.xml,.mxl,.mid,.midi"]')!;
   Object.defineProperty(input, "files", { value: [{ name: "external.musicxml", text: async () => source }], configurable: true });
   await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
 }

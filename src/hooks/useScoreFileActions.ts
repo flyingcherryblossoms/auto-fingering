@@ -3,9 +3,15 @@ import type { PlaybackEngine } from "../audio/playbackEngine";
 import type { MxlContainer } from "../musicxml/mxl";
 import type { ExampleScore } from "../musicxml/exampleScores";
 import { exportScoreOutput, loadScoreInput, type ExportFormat, type LoadedScoreSession } from "../musicxml/scoreSession";
+import { getScoreIdentity } from "../persistence/fingerprint";
+import { deleteLibraryScoreData, planLibraryScoreDeletion } from "../persistence/libraryCleanup";
+import type { PracticeStoragePort } from "../persistence/storagePort";
 import { useGuidedSessionStore } from "../store/useGuidedSessionStore";
 import { useStudioStore } from "../store/useStudioStore";
 import { SolverCancelledError, type SolverClient } from "../workers/solverClient";
+
+export const SCORE_FILE_ACCEPT = ".musicxml,.xml,.mxl,.mid,.midi";
+export const SCORE_FILE_PATTERN = /\.(musicxml|xml|mxl|mid|midi)$/i;
 
 export interface UseScoreFileActionsOptions {
   solverClientRef: React.RefObject<SolverClient | null>;
@@ -17,6 +23,10 @@ export interface UseScoreFileActionsOptions {
   fileName: string;
   exportFormat: ExportFormat;
   mxlContainer: MxlContainer | undefined;
+  practiceStorage?: PracticeStoragePort | null;
+  /** Stop autosave for the open score when it is the one being deleted. Returns whether it was open. */
+  beforeLibraryDelete?: (name: string) => Promise<boolean>;
+  afterLibraryDelete?: (wasActive: boolean) => void;
 }
 
 export function useScoreFileActions({
@@ -29,6 +39,9 @@ export function useScoreFileActions({
   fileName,
   exportFormat,
   mxlContainer,
+  practiceStorage,
+  beforeLibraryDelete,
+  afterLibraryDelete,
 }: UseScoreFileActionsOptions) {
   const [library, setLibrary] = useState<string[]>([]);
 
@@ -60,11 +73,12 @@ export function useScoreFileActions({
     useGuidedSessionStore.getState().endSession();
     const store = useStudioStore.getState();
     store.setErrorMsg(null);
-    store.setStatus("正在解析 MusicXML...");
+    const isMidi = /\.(mid|midi)$/i.test(file.name);
+    store.setStatus(isMidi ? "正在解析 MIDI 乐谱..." : "正在解析 MusicXML...");
 
     try {
-      const isMxl = file.name.toLowerCase().endsWith(".mxl");
-      const session = isMxl
+      const isBinary = isMidi || file.name.toLowerCase().endsWith(".mxl");
+      const session = isBinary
         ? await loadScoreInput({ fileName: file.name, bytes: await file.arrayBuffer() })
         : await loadScoreInput({ fileName: file.name, text: await file.text() });
 
@@ -90,11 +104,46 @@ export function useScoreFileActions({
   };
 
   const handleUpload = (file: File) => {
-    if (!/\.(musicxml|xml|mxl)$/i.test(file.name)) {
-      useStudioStore.getState().setErrorMsg("请选择 .musicxml、.xml 或 .mxl 格式的乐谱。");
+    if (!SCORE_FILE_PATTERN.test(file.name)) {
+      useStudioStore.getState().setErrorMsg("请选择 .musicxml、.xml、.mxl、.mid 或 .midi 格式的乐谱。");
       return;
     }
     return loadFile(file, true);
+  };
+
+  const handleLibraryDelete = async (name: string) => {
+    const storage = practiceStorage ?? null;
+    const fingerprints = new Set<string>();
+    if (storage) {
+      const initial = await planLibraryScoreDeletion(storage, name);
+      for (const fingerprint of initial.fingerprints) fingerprints.add(fingerprint);
+      // Cached blobs normally map a library name to its piece. Reading the current
+      // server file as well covers evicted cache entries and a replaced file.
+      try {
+        const res = await fetch(`/api/scores/${encodeURIComponent(name)}`);
+        if (res.ok) {
+          const session = await loadScoreInput({ fileName: name, bytes: await res.arrayBuffer() });
+          fingerprints.add(getScoreIdentity(session.scoreDoc).fingerprint);
+        }
+      } catch {
+        /* Local records can still be matched by file name and existing blobs. */
+      }
+    }
+
+    const res = await fetch(`/api/scores/${encodeURIComponent(name)}`, { method: "DELETE" });
+    if (!res.ok && res.status !== 404) throw new Error(`删除曲库文件失败（HTTP ${res.status}）`);
+
+    let wasActive = false;
+    try {
+      wasActive = (await beforeLibraryDelete?.(name)) ?? false;
+      if (storage) {
+        const plan = await planLibraryScoreDeletion(storage, name, [...fingerprints]);
+        await deleteLibraryScoreData(storage, plan);
+      }
+    } finally {
+      afterLibraryDelete?.(wasActive);
+      await refreshLibrary();
+    }
   };
 
   const handleExample = ({ title, xml }: ExampleScore) => {
@@ -111,7 +160,7 @@ export function useScoreFileActions({
 
   const handleDownload = async () => {
     if (!renderedXml) return;
-    const baseName = fileName.replace(/\.(musicxml|xml|mxl)$/i, "") || "score";
+    const baseName = fileName.replace(/\.(musicxml|xml|mxl|mid|midi)$/i, "") || "score";
     const output = await exportScoreOutput(renderedXml, exportFormat, mxlContainer);
     const blobPart: BlobPart = output.bytes
       ? new Uint8Array(output.bytes)
@@ -132,6 +181,7 @@ export function useScoreFileActions({
     handleUpload,
     handleExample,
     handleLibrarySelect,
+    handleLibraryDelete,
     handleFileChange,
     handleDownload,
   };

@@ -155,6 +155,7 @@ export const storeKeyPaths = {
 } as const;
 export type PracticeStore = keyof PracticeStorageRecords;
 export type PracticeStorageWrite = { [K in PracticeStore]?: readonly PracticeStorageRecords[K][] };
+export type PracticeStorageDelete = { [K in PracticeStore]?: readonly string[] };
 
 /** Storage-only boundary; no browser-specific types or secret/configuration settings. */
 export interface PracticeStoragePort {
@@ -164,6 +165,8 @@ export interface PracticeStoragePort {
   listPracticeEvents(pieceId: string): Promise<PracticeEvent[]>;
   accessScoreBlob(fingerprint: string): Promise<ScoreBlob | undefined>;
   commit(write: PracticeStorageWrite): Promise<void>;
+  /** Remove records by primary key. Used when the user deletes an imported score and its practice data. */
+  deleteRecords(keys: PracticeStorageDelete): Promise<void>;
   /** One-way conservative Hard override on an existing persisted PracticeEvent. */
   applyPracticeEventGradeOverride?(eventId: string, userGradeOverride: 2): Promise<void>;
   /** Writes or upgrades the external-focus coach takeaway on an existing persisted PracticeEvent. */

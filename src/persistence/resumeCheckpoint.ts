@@ -9,6 +9,12 @@ export function checkpointResume(pieceId: string, state: ResumePractice) {
   } catch { /* The normal IndexedDB write remains active. */ }
 }
 
+export function clearResumeCheckpoint(pieceId: string) {
+  try {
+    localStorage.removeItem(key(pieceId));
+  } catch { /* storage may be blocked or unavailable */ }
+}
+
 export function recoverResume(pieceId: string, saved: ResumePractice | undefined, fingerprint: string) {
   try {
     const raw = localStorage.getItem(key(pieceId));

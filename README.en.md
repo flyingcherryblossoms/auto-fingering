@@ -1,6 +1,6 @@
 # MusicXML piano auto-fingering
 
-Open a MusicXML or MXL score in the browser, compute two-hand piano fingering, practice step by step, and write the confirmed fingering back to the score without losing layout or markings. You can also start immediately with 48 built-in major scales and arpeggios.
+Open a MusicXML, MXL, or MIDI score in the browser, compute two-hand piano fingering, practice step by step, and write the confirmed fingering back to the score without losing layout or markings. You can also start immediately with 48 built-in major scales and arpeggios.
 
 [中文](README.md) · **English**
 
@@ -21,7 +21,7 @@ The application separates fingering inference, interactive practice, and 3D phys
 
 ```mermaid
 flowchart LR
-  A[".musicxml / .mxl"] --> B["Score parser<br/>Preserves layout & existing fingerings"]
+  A[".musicxml / .mxl / .mid / .midi"] --> B["Score parser<br/>Preserves layout & existing fingerings"]
   B --> C["Neural prior<br/>Local ONNX V2.9 ensemble or browser model"]
   C --> D["Constraint solver<br/>S/M/L hand span, held notes & wrist cost"]
   D --> E["Sheet music + 88-key studio<br/>Free Studio / Guided Session"]
@@ -62,6 +62,8 @@ When the local MuJoCo service is running, the frontend converts solved fingering
 
 Import `.musicxml`, `.xml`, or `.mxl` files to generate two-hand or single-hand fingerings with inline risk markers (thumb-under, cross-over, position shifts, wide stretches, and score repair suggestions) plus a left-margin measure risk gutter. Switch between `S`, `M`, and `L` hand spans, adjust model influence, optionally ignore printed fingerings, pin individual notes with undo/redo, and export standard W3C MusicXML `<notations><technical><fingering>` tags while keeping original layout, lyrics, and directions intact.
 
+Standard MIDI files (`.mid` / `.midi`) can also be imported directly. The app converts them in the browser into a two-staff piano MusicXML score, preserving pitches, note-on/off timing, tempo, time and key signatures, and sustain pedal events. MIDI does not contain notation layout or fingerings, so lyrics, expressive markings, and printed fingerings cannot be recovered. Notes crossing a barline are tied, and tracks that cannot be separated into hands are split at middle C.
+
 ### Free Studio practice
 
 Built-in technique studies provide 48 two-hand scores (12 major keys x scale or major triad arpeggio x 1 or 2 octaves), and any uploaded score can be practiced in the same studio. Controls include `0.25x-1.5x` tempo scaling, metronome with a 1-measure count-in, hands-separate accompaniment, whole-measure A-B looping, and Waiting Mode (accepts rolled chords, flags wrong pitches, and tracks first-try accuracy with one-click retry on trouble measures). Connect a digital piano over Web MIDI with hot-plug support, or play via the on-screen 88-key keyboard or computer keyboard.
@@ -76,7 +78,7 @@ Open Guided Session from the top bar for time-boxed practice (`15`, `25`, or `40
 
 ### Local storage and CLI tools
 
-Practice history, anchor drafts, and chunk edits persist in browser IndexedDB with cross-device JSON backup and union merge. Uploaded or dropped scores are also sent to the same-origin `/api/scores` library (`uploaded-scores/` on the included dev/preview servers), while built-in studies and examples stay local. The repository also includes `npm run musescore:import` (`bin/musescore-import.mjs`) to convert MuseScore 4 SVG pages and MIDI into `.musicxml` or `.mxl`.
+Practice history, anchor drafts, and chunk edits persist in browser IndexedDB with cross-device JSON backup and union merge. Uploaded or dropped scores are also sent to the same-origin `/api/scores` library (`uploaded-scores/` on the included dev/preview servers), while built-in studies and examples stay local. The Manage button beside Score Library deletes an imported score and, after an explicit confirmation warning, clears that piece's practice records, fingering drafts, progress, preferences, and cached score data in this browser. The repository also includes `npm run musescore:import` (`bin/musescore-import.mjs`) to convert MuseScore 4 SVG pages and MIDI into `.musicxml` or `.mxl`.
 
 ## Quick start
 
@@ -154,7 +156,7 @@ To render offline high-resolution video from a MuJoCo trajectory JSON (requires 
 
 ## Basic usage
 
-1. Open Technique Studies from the welcome screen or score library (a two-octave C major scale is a quick starting point), or upload a `.musicxml`, `.xml`, or `.mxl` file.
+1. Open Technique Studies from the welcome screen or score library (a two-octave C major scale is a quick starting point), or upload a `.musicxml`, `.xml`, `.mxl`, `.mid`, or `.midi` file. Use Manage beside Score Library to remove uploaded scores.
 2. Open Settings to pick hand span (`S`, `M`, or `L`) and fingering style; drag the model influence slider and release to recompute if needed.
 3. Switch between horizontal scroll and paginated layout, jump between risk markers with `<` and `>`, and click any note while stopped to pin a finger and locally re-solve.
 4. Step through with `←` and `→`, audition a step, loop the current measure, or enable Waiting Mode to advance as you play. Without a MIDI piano, desktop users can play white keys on `Z-M` and `Q-I` (`[` and `]` shift octaves), and iPad users can zoom the keyboard for multi-touch chords. Use Focus view and Hide fingerings to test recall (`Esc` exits).

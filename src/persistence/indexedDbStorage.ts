@@ -2,7 +2,7 @@ import { copyStorageRecord } from "./storageRecords";
 import { createScoreCachePolicy } from "./scoreCache";
 import {
   DATABASE_NAME, SCHEMA_VERSION, storeKeyPaths,
-  type PracticeStoragePort, type PracticeStorageRecords, type PracticeStore,
+  type PracticeStoragePort, type PracticeStorageRecords, type PracticeStore, type PracticeStorageDelete,
   type PracticeStorageWrite, type ScoreBlob, type ScoreCacheOptions,
 } from "./storagePort";
 
@@ -137,6 +137,18 @@ export function createIndexedDbStorage(options: IndexedDbStorageOptions = {}): P
       return blob;
     },
     commit,
+    async deleteRecords(keys: PracticeStorageDelete) {
+      const stores = (Object.keys(keys) as PracticeStore[]).filter((name) => keys[name]?.length);
+      if (!stores.length) return;
+      const db = await database();
+      const tx = db.transaction(stores, "readwrite");
+      const done = completed(tx);
+      for (const name of stores) {
+        const store = tx.objectStore(name);
+        for (const key of keys[name]!) store.delete(key);
+      }
+      await done;
+    },
     async applyPracticeEventGradeOverride(eventId, userGradeOverride) {
       if (userGradeOverride !== 2) return;
       const db = await database();

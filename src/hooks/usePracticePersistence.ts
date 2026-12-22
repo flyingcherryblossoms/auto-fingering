@@ -121,6 +121,15 @@ export function usePracticePersistence(injected: PracticeStoragePort | null | un
     setActive(binding);
   }
 
+  /** Stop autosaving after a deletion, then wait for already queued writes to settle. */
+  async function deactivate() {
+    activeRef.current = null;
+    clock.current = null;
+    last.current = null;
+    setActive(null);
+    await queue.current;
+  }
+
   async function importBackup(json: string, restore: () => Promise<void>, resolutions?: BackupImportResolutions) {
     if (!storage || importing.current) return;
     const flush = persistCurrent();
@@ -238,7 +247,8 @@ export function usePracticePersistence(injected: PracticeStoragePort | null | un
   }
 
   return {
-    storage, activate, persistCurrent, updatePieceProfileOverrides, importBackup, saveError, backupReminder, dismissReminder: () => setBackupReminder(false),
+    storage, activate, deactivate, persistCurrent, updatePieceProfileOverrides, importBackup, saveError, backupReminder,
+    dismissReminder: () => setBackupReminder(false),
     getActive: () => activeRef.current,
   };
 }

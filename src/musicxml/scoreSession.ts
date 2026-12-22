@@ -1,5 +1,6 @@
 import type { ExportFormat, ScoreDocument } from "../domain/types";
 import { exportMxlContainer, readMxlContainer, type MxlContainer } from "./mxl";
+import { midiBufferToMusicXml } from "./midiImport";
 import { parseMusicXml, type ParseMusicXmlOptions } from "./parser";
 
 export type { ExportFormat } from "../domain/types";
@@ -28,9 +29,14 @@ function isZipBytes(bytes: Uint8Array): boolean {
   return bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04;
 }
 
+function isMidiBytes(bytes: Uint8Array): boolean {
+  return bytes.length >= 4 && bytes[0] === 0x4d && bytes[1] === 0x54 && bytes[2] === 0x68 && bytes[3] === 0x64;
+}
+
 /**
- * Load an uploaded .musicxml, .xml, or .mxl file into a lossless ScoreDocument
+ * Load an uploaded .musicxml, .xml, .mxl, .mid or .midi file into a ScoreDocument
  * while retaining the raw XML and optional MxlContainer for round-trip export.
+ * MIDI files are converted to MusicXML first; every later step works on that XML.
  */
 export async function loadScoreInput(
   input: ScoreInputPayload,
@@ -56,6 +62,23 @@ export async function loadScoreInput(
       mxlContainer: container,
       scoreDoc,
     };
+  }
+
+  const isMidi = lowerName.endsWith(".mid") || lowerName.endsWith(".midi") ||
+    (rawBytes ? isMidiBytes(rawBytes) : false);
+  if (isMidi) {
+    if (!rawBytes) {
+      throw new Error("读取 .mid / .midi 文件需要二进制内容。");
+    }
+    const title = input.fileName.replace(/^.*[\\/]/, "").replace(/\.(mid|midi)$/i, "") || "MIDI 导入";
+    let xmlText: string;
+    try {
+      xmlText = midiBufferToMusicXml(rawBytes, { title });
+    } catch (error) {
+      throw new Error(`无法解析 MIDI 文件：${error instanceof Error ? error.message : String(error)}`);
+    }
+    const scoreDoc = parseMusicXml(xmlText, options);
+    return { rawXmlText: xmlText, sourceFormat: "musicxml", scoreDoc };
   }
 
   const xmlText =
